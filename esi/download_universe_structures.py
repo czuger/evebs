@@ -18,7 +18,8 @@ EVEREF_STRUCTURES_URL = 'https://data.everef.net/structures/structures-latest.v2
 
 
 class DownloadUniverseStructures:
-    def download(self):
+    def download(self) -> None:
+        """Replace known structure placeholders with authenticated ESI data."""
         logger.info('Fetching structures from EveRef…')
         resp = requests.get(EVEREF_STRUCTURES_URL, timeout=120)
         resp.raise_for_status()

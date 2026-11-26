@@ -7,9 +7,8 @@ Create Date: 2026-06-10 22:29:56.904322
 """
 from typing import Sequence, Union
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision: str = 'fa110ae58235'
 down_revision: Union[str, None] = '8a0109812028'
@@ -73,10 +72,12 @@ LEFT JOIN blueprints t1    ON t1.produced_type_id = b.is_invented_from_id
 
 
 def upgrade() -> None:
+    """Fix user_blueprint_extended view join on blueprint id."""
     op.execute(sa.text("DROP VIEW IF EXISTS user_blueprint_extended"))
     op.execute(sa.text(_VIEW_SQL))
 
 
 def downgrade() -> None:
+    """Restore the table and view definitions expected by the previous revision."""
     op.execute(sa.text("DROP VIEW IF EXISTS user_blueprint_extended"))
     op.execute(sa.text(_OLD_VIEW_SQL))

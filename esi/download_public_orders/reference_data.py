@@ -1,14 +1,23 @@
 import logging
 
+from sqlalchemy.orm import Session
+
 from evebs.extensions import db
-from evebs.models import UniverseSystem, EveItem, UniverseRegion, MarketGroup
+from evebs.models import EveItem, MarketGroup, UniverseRegion, UniverseSystem
 
 logger = logging.getLogger(__name__)
 
 FORGE_REGION_ID = 10000002
 
 
-def _ammo_market_group_ids(session):
+
+
+def _ammo_market_group_ids(session: Session) -> set[int]:
+    """Collect ammunition group IDs for essential market downloads.
+
+    Args:
+        session: Database session used by the current job.
+    """
     all_groups = session.query(MarketGroup).all()
     children_map = {}
     for g in all_groups:
@@ -31,13 +40,18 @@ def load_reference_data(
     essentials: bool = False,
     forge_only: bool = False,
     regions: str = 'hub',
-    session=None,
-) -> tuple[dict[int, int], dict[int, int], list]:
+    session: Session | None = None,
+) -> tuple[dict[int, int], dict[int, int], list[UniverseRegion]]:
     """Load reference data for order downloads.
 
-    regions: 'hub'     — only regions containing a trade-hub system (default)
-             'non_hub' — only regions with no trade-hub system
-             'all'     — every region
+    Args:
+        essentials: Limit the download to essential market items.
+        forge_only: Restrict the download to the Forge region.
+        regions: Region scope, one of hub, non_hub, or all.
+        session: Database session to use instead of the default Flask session.
+
+    Returns:
+        Hub and item lookups, followed by the regions to process.
     """
     session = session or db.session
     trade_hubs = session.query(UniverseSystem).filter_by(trade_hub=True).all()

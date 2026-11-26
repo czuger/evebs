@@ -7,9 +7,8 @@ Create Date: 2026-06-04 07:09:38.564953
 """
 from typing import Sequence, Union
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision: str = '662440072523'
 down_revision: Union[str, None] = 'ed2f10479334'
@@ -18,6 +17,7 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
+    """Add sales_finals composite index and jita_market_analytics table."""
     conn = op.get_bind()
 
     conn.execute(sa.text("""
@@ -36,4 +36,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    """Require a backup when reverting the change would lose historical data.
+
+Raises:
+    NotImplementedError: This revision has no automatic reversal."""
     raise NotImplementedError('Downgrade not supported — restore from backup.')

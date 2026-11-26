@@ -7,10 +7,9 @@ Create Date: 2026-06-06 08:32:17.696774
 """
 from typing import Sequence, Union
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 from sqlalchemy.dialects import postgresql
-
 
 revision: str = '7fe8b1486ef5'
 down_revision: Union[str, None] = 'b02331e544da'
@@ -19,6 +18,7 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
+    """Replace price advice filter columns with sell_orders_filtering jsonb."""
     op.add_column('users', sa.Column(
         'sell_orders_filtering',
         postgresql.JSONB(astext_type=sa.Text()),
@@ -38,6 +38,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    """Restore the table and view definitions expected by the previous revision."""
     op.add_column('users', sa.Column('min_amount_for_advice', sa.Integer(), nullable=False, server_default='5000000'))
     op.add_column('users', sa.Column('min_pcent_for_advice', sa.Integer(), nullable=False, server_default='20'))
     op.add_column('users', sa.Column('vol_month_pcent', sa.Integer(), nullable=False, server_default='5'))

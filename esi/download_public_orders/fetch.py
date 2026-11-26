@@ -3,11 +3,20 @@ import time
 
 from esi.client import EsiClient
 from esi.errors import NotFound
+from evebs.models import UniverseRegion
 
 logger = logging.getLogger(__name__)
 
 
-def fetch_region_types(region) -> set[int]:
+type OrderRecord = dict[str, int | str | float | bool | None]
+
+
+def fetch_region_types(region: UniverseRegion) -> set[int]:
+    """Fetch the set of types present on one regional market.
+
+    Args:
+        region: Region whose public market data is requested.
+    """
     client = EsiClient(f'markets/{region.id}/types/')
     try:
         type_ids = client.get_all_pages()
@@ -18,7 +27,13 @@ def fetch_region_types(region) -> set[int]:
     return set(type_ids)
 
 
-def fetch_type_orders(region, type_id: int) -> list[dict]:
+def fetch_type_orders(region: UniverseRegion, type_id: int) -> list[OrderRecord]:
+    """Fetch the public orders for one item within a region.
+
+    Args:
+        region: Region whose public market data is requested.
+        type_id: EVE market type ID.
+    """
     client = EsiClient(f'markets/{region.id}/orders/', params={'type_id': type_id})
     try:
         return client.get_all_pages()
@@ -28,7 +43,12 @@ def fetch_type_orders(region, type_id: int) -> list[dict]:
         return client.get_all_pages()
 
 
-def fetch_region_all_orders(region) -> list[dict]:
+def fetch_region_all_orders(region: UniverseRegion) -> list[OrderRecord]:
+    """Fetch every page of orders for a region and log download timings.
+
+    Args:
+        region: Region whose public market data is requested.
+    """
     client  = EsiClient(f'markets/{region.id}/orders/')
     page    = 1
     result  = []

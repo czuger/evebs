@@ -1,18 +1,43 @@
-from flask import Blueprint as FlaskBlueprint, render_template, redirect, url_for, request
-from flask_login import login_required, current_user
-from sqlalchemy import case, nullslast, func
+from flask import Blueprint as FlaskBlueprint
+from flask import redirect, render_template, request, url_for
+from flask_login import current_user, login_required
+from sqlalchemy import case, func, nullslast
+from werkzeug.wrappers import Response
 
 from config import PER_PAGE
 from esi.download_my_industry_jobs import DownloadMyIndustryJobs
-from evebs.models import IndustryJob, EveItem, ACTIVITY_LABELS
+from evebs.models import ACTIVITY_LABELS, EveItem, IndustryJob
 from evebs.utils import SimplePagination
 
 bp = FlaskBlueprint('industry_jobs', __name__)
 
 
+def _active_counts(user_id: int) -> dict[str | int, int]:
+    """Count active jobs by display activity for the overview badges.
+
+    Args:
+        user_id: Character whose current work is displayed.
+
+    Returns:
+        Active counts by French activity label, or by ID for new activities.
+    """
+    active_counts = (
+        IndustryJob.query.with_entities(IndustryJob.activity_id, func.count())
+        .filter(IndustryJob.user_id == user_id,
+                IndustryJob.status == 'active')
+        .group_by(IndustryJob.activity_id)
+        .all()
+    )
+    return {
+        ACTIVITY_LABELS.get(activity_id, activity_id): count
+        for activity_id, count in active_counts
+    }
+
+
 @bp.route('/industry_jobs')
 @login_required
-def show():
+def show() -> str:
+    """Render industry jobs and count the currently active jobs by activity."""
     page = request.args.get('page', 1, type=int)
 
     base_query = (
@@ -39,18 +64,6 @@ def show():
     jobs = base_query.limit(PER_PAGE).offset((page - 1) * PER_PAGE).all()
     pagination = SimplePagination(page, PER_PAGE, total) if total else None
 
-    active_counts = (
-        IndustryJob.query.with_entities(IndustryJob.activity_id, func.count())
-        .filter(IndustryJob.user_id == current_user.id,
-                IndustryJob.status == 'active')
-        .group_by(IndustryJob.activity_id)
-        .all()
-    )
-    active_counts_by_label = {
-        ACTIVITY_LABELS.get(activity_id, activity_id): count
-        for activity_id, count in active_counts
-    }
-
     product_type_ids = {j.product_type_id for j in jobs if j.product_type_id}
     items_by_type_id = {
         item.id: item
@@ -61,7 +74,7 @@ def show():
         'industry_jobs/show.html',
         jobs=jobs,
         pagination=pagination,
-        active_counts_by_label=active_counts_by_label,
+        active_counts_by_label=_active_counts(current_user.id),
         activity_labels=ACTIVITY_LABELS,
         items_by_type_id=items_by_type_id,
         user=current_user,
@@ -70,6 +83,7 @@ def show():
 
 @bp.route('/industry_jobs/refresh', methods=['POST'])
 @login_required
-def refresh():
+def refresh() -> Response:
+    """Refresh the character's industry jobs from ESI."""
     DownloadMyIndustryJobs().update(current_user)
     return redirect(url_for('industry_jobs.show'))

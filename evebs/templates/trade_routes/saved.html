@@ -1,26 +1,26 @@
 {% extends 'base.html' %}
 {% block content %}
 <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-1">
-  <h2 class="mb-0">Trade buy list</h2>
+  <h2 class="mb-0">Liste d’achats commerciaux</h2>
   {% if buys %}
-  <button type="button" id="delete-all" class="btn btn-sm btn-outline-danger">Delete all</button>
+  <button type="button" id="delete-all" class="btn btn-sm btn-outline-danger">Tout supprimer</button>
   {% endif %}
 </div>
-<p class="text-muted small mb-3">Routes you saved from
-  <a href="{{ url_for('trade_routes.show') }}">Trade routes</a>. Quantities save on change.</p>
+<p class="text-muted small mb-3">Routes enregistrées depuis les
+  <a href="{{ url_for('trade_routes.show') }}">Routes commerciales</a>. Les quantités sont enregistrées après chaque modification.</p>
 
 <div class="table-responsive-md">
   <table class="table table-hover table-sm align-middle">
     <tr>
-      <th>Item</th>
-      <th>Buy hub</th>
-      <th>Sell hub</th>
-      <th class="text-end">Qty</th>
+      <th>Objet</th>
+      <th>Place d’achat</th>
+      <th>Place de vente</th>
+      <th class="text-end">Qté</th>
       <th></th>
     </tr>
     {% for b in buys %}
     <tr data-id="{{ b.id }}">
-      <td><a href="{{ url_for('items.show', slug=(b.eve_item.slug if b.eve_item else b.eve_item_id) or b.eve_item_id) }}">{{ b.eve_item.name if b.eve_item else b.eve_item_id }}</a></td>
+      <td><a href="{{ url_for('items.show', slug=(b.eve_item.slug if b.eve_item else b.eve_item_id) or b.eve_item_id) }}">{{ b.eve_item.display_name if b.eve_item else b.eve_item_id }}</a></td>
       <td>{{ b.src_hub.name if b.src_hub else b.src_hub_id }}</td>
       <td>{{ b.dst_hub.name if b.dst_hub else b.dst_hub_id }}</td>
       <td class="text-end">
@@ -28,11 +28,11 @@
                class="form-control form-control-sm text-end buy-qty" style="max-width: 7rem; display:inline-block">
       </td>
       <td class="text-end">
-        <button type="button" class="btn btn-sm btn-outline-danger buy-delete">Delete</button>
+        <button type="button" class="btn btn-sm btn-outline-danger buy-delete">Supprimer</button>
       </td>
     </tr>
     {% else %}
-    <tr><td colspan="5" class="text-center text-muted">No saved routes yet.</td></tr>
+    <tr><td colspan="5" class="text-center text-muted">Aucune route enregistrée.</td></tr>
     {% endfor %}
   </table>
 </div>
@@ -41,13 +41,13 @@
 <div class="mt-3">
   <button class="btn btn-sm btn-outline-secondary" type="button"
     onclick="document.getElementById('eve-text').classList.toggle('d-none')">
-    Show as text (EVE paste)
+    Afficher le texte à coller dans EVE
   </button>
   <div id="eve-text" class="d-none mt-2">
     <textarea id="eve-textarea" class="form-control font-monospace" rows="{{ [buys | length, 5] | max }}" readonly>{% for b in buys %}{{ (b.eve_item.name if b.eve_item else b.eve_item_id) }}	{{ b.quantity }}
 {% endfor %}</textarea>
     <button class="btn btn-sm btn-outline-secondary mt-1" type="button"
-      onclick="navigator.clipboard.writeText(document.getElementById('eve-textarea').value)">Copy</button>
+      onclick="navigator.clipboard.writeText(document.getElementById('eve-textarea').value)">Copier</button>
   </div>
 </div>
 {% endif %}
@@ -68,25 +68,25 @@ document.querySelectorAll('.buy-qty').forEach(function(inp) {
     const qty = Math.max(1, parseInt(inp.value, 10) || 1);
     inp.value = qty;
     post('{{ url_for("trade_routes.saved_update") }}', 'id=' + id + '&qty=' + qty)
-      .then(function(r) { if (!r.ok) alert('Update failed.'); })
-      .catch(function() { alert('Update failed.'); });
+      .then(function(r) { if (!r.ok) alert('La mise à jour a échoué.'); })
+      .catch(function() { alert('La mise à jour a échoué.'); });
   });
 });
 document.querySelectorAll('.buy-delete').forEach(function(btn) {
   btn.addEventListener('click', function() {
     const tr = btn.closest('tr');
     post('{{ url_for("trade_routes.saved_delete") }}', 'id=' + tr.dataset.id)
-      .then(function(r) { if (r.ok) { tr.remove(); } else { alert('Delete failed.'); } })
-      .catch(function() { alert('Delete failed.'); });
+      .then(function(r) { if (r.ok) { tr.remove(); } else { alert('La suppression a échoué.'); } })
+      .catch(function() { alert('La suppression a échoué.'); });
   });
 });
 const deleteAll = document.getElementById('delete-all');
 if (deleteAll) {
   deleteAll.addEventListener('click', function() {
-    if (!confirm('Delete all saved routes?')) return;
+    if (!confirm('Supprimer toutes les routes enregistrées ?')) return;
     post('{{ url_for("trade_routes.saved_delete_all") }}', '')
-      .then(function(r) { if (r.ok) { location.reload(); } else { alert('Delete failed.'); } })
-      .catch(function() { alert('Delete failed.'); });
+      .then(function(r) { if (r.ok) { location.reload(); } else { alert('La suppression a échoué.'); } })
+      .catch(function() { alert('La suppression a échoué.'); });
   });
 }
 </script>

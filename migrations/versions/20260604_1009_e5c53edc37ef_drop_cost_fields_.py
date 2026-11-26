@@ -7,9 +7,8 @@ Create Date: 2026-06-04 10:09:41.825752
 """
 from typing import Sequence, Union
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision: str = 'e5c53edc37ef'
 down_revision: Union[str, None] = '662440072523'
@@ -18,6 +17,7 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
+    """Drop cost fields, EveMarketHistoriesGroup, PricesAdvice, PricesMin; update views."""
     conn = op.get_bind()
 
     # Drop views that depend on tables being removed
@@ -68,4 +68,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    """Require a backup when reverting the change would lose historical data.
+
+Raises:
+    NotImplementedError: This revision has no automatic reversal."""
     raise NotImplementedError('Downgrade not supported — restore from backup.')

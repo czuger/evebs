@@ -7,9 +7,8 @@ Create Date: 2026-06-12 16:57:10.505345
 """
 from typing import Sequence, Union
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision: str = '1ecb2458e196'
 down_revision: Union[str, None] = 'a60d985048e5'
@@ -21,8 +20,7 @@ depends_on: Union[str, Sequence[str], None] = None
 # forecasting the next 7 days. `y` is the regression target — volume-weighted daily price for
 # the price MV, daily total volume for the volume MV. Per-window slope/intercept/r2/n +
 # confidence; `spread`/`spread_percent` compare the 30-day vs 7-day forecast per date.
-def _mv_sql(name, y_expr):
-    return f"""
+_FORECAST_VIEW = """
 CREATE MATERIALIZED VIEW {name} AS
 WITH daily AS (
     SELECT eve_item_id AS type_id, day,
@@ -78,13 +76,35 @@ WITH NO DATA
 """
 
 
-def _create_mv(conn, name, y_expr, ix):
+def _mv_sql(name: str, y_expr: str) -> str:
+    """Compose the SQL for a price or volume forecast view.
+
+    Args:
+        name: Name of the materialized view to rebuild.
+        y_expr: SQL expression for the value projected by the regression.
+
+    Returns:
+        The complete view definition.
+    """
+    return _FORECAST_VIEW.format(name=name, y_expr=y_expr)
+
+
+def _create_mv(conn: sa.Connection, name: str, y_expr: str, ix: str) -> None:
+    """Install and index one materialized forecast view.
+
+    Args:
+        conn: Connection used by the current migration.
+        name: Name of the materialized view to rebuild.
+        y_expr: SQL expression for the value projected by the regression.
+        ix: Unique index name for the materialized view.
+    """
     conn.execute(sa.text(_mv_sql(name, y_expr)))
     conn.execute(sa.text(f'CREATE INDEX {ix} ON {name} (type_id)'))
     conn.execute(sa.text(f'REFRESH MATERIALIZED VIEW {name}'))
 
 
 def upgrade() -> None:
+    """Dual window forecast mvs 7d and 30d."""
     conn = op.get_bind()
     conn.execute(sa.text('DROP MATERIALIZED VIEW IF EXISTS jita_price_forecast_linear_regression'))
     conn.execute(sa.text('DROP MATERIALIZED VIEW IF EXISTS jita_volume_forecast_linear_regression'))
@@ -95,4 +115,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    """Require a backup when reverting the change would lose historical data.
+
+Raises:
+    NotImplementedError: This revision has no automatic reversal."""
     raise NotImplementedError('Downgrade not supported — restore from backup.')

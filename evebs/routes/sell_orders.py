@@ -1,36 +1,21 @@
-"""Sell orders: margin based on the 3-day Jita **price forecast** (the 7-day-window
-`forecast_7d` from `jita_price_forecast_linear_regression`), net of the user's personal
-sales_taxes settings (broker fee + sales tax + safety margin). The "Forecast vol." column
-shows the matching Jita **volume forecast** (`jita_volume_forecast_linear_regression`).
+"""Display potential margins using the latest Jita Prophet forecasts."""
 
-Forward-looking and Jita-only: rows are the items the user owns a manufacturing blueprint
-for that have a Jita forecast — there is no per-hub / live-market dependency here (contrast
-with buy_orders, which uses the highest live buy order in public_trade_orders).
-"""
 import time
 from types import SimpleNamespace
 
-from flask import Blueprint as FlaskBlueprint, render_template, request
-from flask_login import login_required, current_user
-from sqlalchemy import text, bindparam
+from flask import Blueprint as FlaskBlueprint
+from flask import render_template, request
+from flask_login import current_user, login_required
 
-from config import set_logger, PER_PAGE
-from evebs.extensions import db
-from evebs.models.tables.associations import user_blueprints
-from evebs.models.tables.blueprint import Blueprint as BlueprintModel
-from evebs.models.tables.user_asset import UserAsset
-from evebs.models.tables.eve_item import EveItem
-from evebs.models.tables.industry_job import IndustryJob
-from evebs.models.tables.user_sale_order import UserSaleOrder
-from evebs.utils import SimplePagination, active_job_item_sets
+from config import set_logger
+from evebs.models.tables.user import User
+from evebs.routes.order_tables import load_order_badges, load_order_page
+from evebs.utils import SimplePagination
 
 bp = FlaskBlueprint('sell_orders', __name__)
 
 _timings = set_logger('timings')
 
-# `sell_price` / `sell_volume` are the Jita 3-day forecast (price / volume) `forecast_7d`
-# values at the +3d horizon — kept under those aliases so the template stays simple.
-# `{item_filter}` is empty, or restricts to the user's selected items when show_selected.
 JITA_SYSTEM_ID = 30000142
 
 _SQL = """
@@ -87,135 +72,62 @@ ORDER BY margin_full_batch DESC
 """
 
 
+def _forecast_orders(
+    user: User, page: int,
+) -> tuple[list[SimpleNamespace], SimplePagination | None]:
+    """Find profitable forecasts under the character's sell-order preferences.
+
+    Args:
+        user: Character whose costs and market settings apply.
+        page: One-based results page.
+
+    Returns:
+        Forecast orders and pagination when results match.
+    """
+    settings = user.sell_orders_filtering or {}
+    show_selected = settings.get('show_selected_items', False)
+
+    start = time.perf_counter()
+    item_ids = [item.id for item in user.eve_items] if show_selected else None
+    _timings.info('sell_orders.user_items', extra={
+        'duration_ms': (time.perf_counter() - start) * 1000,
+        'n_items': len(item_ids) if item_ids else -1,
+    })
+    if show_selected and not item_ids:
+        return [], None
+
+    taxes = user.sales_taxes or {}
+    sell_fee = (taxes.get('broker_fee_taxes', 0) + taxes.get('sales_taxes', 0)
+                + taxes.get('safety_tax', 0)) / 100.0
+    # A spread of 30% or higher falls in the two lowest forecast quality bands.
+    quality_filter = 'AND mpf.price_spread_pct < 0.30' if settings.get('hide_low_confidence') else ''
+    item_filter = 'AND uic.produced_type_id IN :item_ids' if show_selected else ''
+    sql = _SQL.format(jita=JITA_SYSTEM_ID, item_filter=item_filter, quality_filter=quality_filter)
+    params: dict[str, int | float | list[int]] = {
+        'user_id': user.id,
+        'sell_fee': sell_fee,
+        'min_margin_pcent': settings.get('min_margin_percent', 20) / 100.0,
+        'min_batch_margin': settings.get('min_batch_margin_amount', 5_000_000),
+    }
+    expanding_parameters = ()
+    if item_ids is not None:
+        params['item_ids'] = item_ids
+        expanding_parameters = ('item_ids',)
+    return load_order_page(sql, params, expanding_parameters, page, _timings, 'sell_orders')
+
+
 @bp.route('/sell_orders')
 @login_required
-def show():
-    page = request.args.get('page', 1, type=int)
+def show() -> str:
+    """Render forecast margins and the character's industry badges."""
     user = current_user
-
-    sof = user.sell_orders_filtering or {}
-    show_selected = sof.get('show_selected_items', False)
-
-    t0 = time.perf_counter()
-    if show_selected:
-        item_ids = [ei.id for ei in user.eve_items]
-        should_run = bool(item_ids)
-    else:
-        item_ids = None
-        should_run = True
-    _timings.info('sell_orders.user_items',
-                  extra={'duration_ms': (time.perf_counter() - t0) * 1000,
-                         'n_items': len(item_ids) if item_ids else -1})
-
-    rows = []
-    pagination = None
-
-    if should_run:
-        st = user.sales_taxes or {}
-        sell_fee = (
-            st.get('broker_fee_taxes', 0)
-            + st.get('sales_taxes', 0)
-            + st.get('safety_tax', 0)
-        ) / 100.0
-
-        min_margin_pcent = sof.get('min_margin_percent', 20) / 100.0
-        min_batch_margin = sof.get('min_batch_margin_amount', 5_000_000)
-
-        item_filter = 'AND uic.produced_type_id IN :item_ids' if show_selected else ''
-        # "low confidence" now means low forecast quality: Uncertain/Highly Volatile is
-        # price_spread_pct >= 0.30 (see prediction_quality).
-        quality_filter = (
-            'AND mpf.price_spread_pct < 0.30'
-            if sof.get('hide_low_confidence', False) else ''
-        )
-        sql = _SQL.format(jita=JITA_SYSTEM_ID, item_filter=item_filter,
-                          quality_filter=quality_filter)
-        params = {
-            'user_id':          user.id,
-            'sell_fee':         sell_fee,
-            'min_margin_pcent': min_margin_pcent,
-            'min_batch_margin': min_batch_margin,
-        }
-
-        if show_selected:
-            params['item_ids'] = item_ids
-            bp_item = bindparam('item_ids', expanding=True)
-            count_stmt = text(f'SELECT COUNT(*) FROM ({sql}) t').bindparams(bp_item)
-            data_stmt  = text(sql + ' LIMIT :limit OFFSET :offset').bindparams(bp_item)
-        else:
-            count_stmt = text(f'SELECT COUNT(*) FROM ({sql}) t')
-            data_stmt  = text(sql + ' LIMIT :limit OFFSET :offset')
-
-        t0 = time.perf_counter()
-        total = db.session.execute(count_stmt, params).scalar() or 0
-        _timings.info('sell_orders.count_query',
-                      extra={'duration_ms': (time.perf_counter() - t0) * 1000,
-                             'total': total})
-
-        t0 = time.perf_counter()
-        rows_raw = db.session.execute(
-            data_stmt,
-            {**params, 'limit': PER_PAGE, 'offset': (page - 1) * PER_PAGE},
-        ).mappings().all()
-        _timings.info('sell_orders.main_query',
-                      extra={'duration_ms': (time.perf_counter() - t0) * 1000,
-                             'n_rows': len(rows_raw)})
-
-        rows = [SimpleNamespace(**r) for r in rows_raw]
-        if total:
-            pagination = SimplePagination(page, PER_PAGE, total)
-
-    t0 = time.perf_counter()
-    potential = (
-        db.session.query(UserAsset.eve_item_id, UserAsset.potential_type)
-        .filter(UserAsset.user_id == user.id, UserAsset.is_potential == True)
-        .all()
-    )
-    owned_bp_ids = {
-        row.produced_type_id for row in
-        db.session.query(BlueprintModel.produced_type_id)
-        .join(user_blueprints, user_blueprints.c.blueprint_id == BlueprintModel.id)
-        .filter(user_blueprints.c.user_id == user.id)
-    }
-    _timings.info('sell_orders.badge_queries',
-                  extra={'duration_ms': (time.perf_counter() - t0) * 1000})
-    potential_copy_ids        = {r.eve_item_id for r in potential if r.potential_type == 'copy'}
-    potential_invent_ids      = {r.eve_item_id for r in potential if r.potential_type == 'invent'}
-    potential_copy_invent_ids = {r.eve_item_id for r in potential if r.potential_type == 'copy_invent'}
-
-    in_stock_item_ids = {
-        r.eve_item_id for r in
-        db.session.query(UserAsset.eve_item_id)
-        .filter(UserAsset.user_id == user.id, UserAsset.is_potential == False).all()
-    }
-
-    sale_order_item_ids = {
-        r.eve_item_id for r in
-        db.session.query(UserSaleOrder.eve_item_id)
-        .filter(UserSaleOrder.user_id == user.id).all()
-    }
-    active_jobs = (
-        db.session.query(IndustryJob.activity_id,
-                         IndustryJob.product_type_id,
-                         IndustryJob.blueprint_type_id)
-        .filter(IndustryJob.user_id == user.id,
-                IndustryJob.status.in_(['active', 'paused'])).all()
-    )
-    active_job_item_ids, copying_item_ids, inventing_item_ids = active_job_item_sets(active_jobs)
-
+    page = request.args.get('page', 1, type=int)
+    orders, pagination = _forecast_orders(user, page)
     return render_template(
         'sell_orders/show.html',
-        title='Sell orders (mine)',
-        sell_orders=rows,
+        title='Mes ordres de vente',
+        sell_orders=orders,
         pagination=pagination,
-        owned_bp_ids=owned_bp_ids,
-        potential_copy_ids=potential_copy_ids,
-        potential_invent_ids=potential_invent_ids,
-        potential_copy_invent_ids=potential_copy_invent_ids,
-        in_stock_item_ids=in_stock_item_ids,
-        sale_order_item_ids=sale_order_item_ids,
-        active_job_item_ids=active_job_item_ids,
-        copying_item_ids=copying_item_ids,
-        inventing_item_ids=inventing_item_ids,
         user=user,
+        **load_order_badges(user.id, _timings, 'sell_orders'),
     )

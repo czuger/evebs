@@ -4,12 +4,14 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from logging.config import fileConfig
-from sqlalchemy import engine_from_config, pool
-from alembic import context
 
+from alembic import context
+from sqlalchemy import engine_from_config, pool
+from sqlalchemy.schema import SchemaItem
+
+import evebs.models  # noqa: F401
 from config import Config
 from evebs.extensions import db
-import evebs.models  # noqa: F401
 
 alembic_config = context.config
 
@@ -17,13 +19,26 @@ if alembic_config.config_file_name is not None:
     fileConfig(alembic_config.config_file_name)
 
 db_url = os.environ.get('ALEMBIC_DB_URL', Config.SQLALCHEMY_DATABASE_URI)
-print("db_url =", db_url)
 alembic_config.set_main_option('sqlalchemy.url', db_url)
 
 target_metadata = db.metadata
 
 
-def include_object(obj, name, type_, reflected, compare_to):
+def include_object(
+    obj: SchemaItem, name: str, type_: str, reflected: bool, compare_to: SchemaItem | None,
+) -> bool:
+    """Keep view-backed ORM models out of generated table migrations.
+
+    Args:
+        obj: Schema object under comparison.
+        name: Object name supplied by Alembic.
+        type_: Alembic object category, such as table or column.
+        reflected: Whether the schema object came from the database.
+        compare_to: Matching object from the other side of the comparison.
+
+    Returns:
+        Whether Alembic should compare this object during autogeneration.
+    """
     if type_ == 'table':
         table = db.metadata.tables.get(name)
         if table is not None and table.info.get('is_view'):
@@ -31,7 +46,8 @@ def include_object(obj, name, type_, reflected, compare_to):
     return True
 
 
-def run_migrations_offline():
+def run_migrations_offline() -> None:
+    """Generate migration SQL without opening a database connection."""
     url = alembic_config.get_main_option('sqlalchemy.url')
     context.configure(
         url=url,
@@ -44,7 +60,8 @@ def run_migrations_offline():
         context.run_migrations()
 
 
-def run_migrations_online():
+def run_migrations_online() -> None:
+    """Run migration operations in a transaction on the configured database."""
     connectable = engine_from_config(
         alembic_config.get_section(alembic_config.config_ini_section, {}),
         prefix='sqlalchemy.',

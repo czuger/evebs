@@ -1,24 +1,25 @@
 {% extends 'base.html' %}
 {% block content %}
-<h2>Buy orders</h2>
-<p class="text-muted small mb-3">Items you are watching with profitable buy orders at your selected trade hubs — costs use your personal <a href="{{ url_for('users.industry_modifications') }}">industry tax settings</a>.</p>
+{% set localized_names = catalog_labels(buy_orders | map(attribute='eve_item_id')) %}
+<h2>Ordres d’achat</h2>
+<p class="text-muted small mb-3">Objets suivis dont les ordres d’achat sont rentables sur vos places de marché. Les coûts tiennent compte de vos <a href="{{ url_for('users.industry_modifications') }}">paramètres fiscaux de l’industrie</a>.</p>
 <div class="table-responsive-md">
   <table class="table table-hover table-sm">
     <tr>
-      <th>Trade hub</th>
-      <th>Item</th>
-      <th class="text-center">Usage</th>
-      <th>BP</th>
-      <th class="text-end">Cost + tax / unit</th>
-      <th class="text-end">Highest buy / unit</th>
+      <th>Place de marché</th>
+      <th>Objet</th>
+      <th class="text-center">Utilisation</th>
+      <th>Plan</th>
+      <th class="text-end">Coût + taxes / unité</th>
+      <th class="text-end">Meilleur prix d’achat / unité</th>
       {% set st = user.sales_taxes or {} %}
       <th class="text-end" data-bs-toggle="tooltip" data-bs-placement="top"
-          title="Sales tax: {{ st.get('sales_taxes', 0) }}% + Safety: {{ st.get('safety_tax', 0) }}% = {{ st.get('sales_taxes', 0) + st.get('safety_tax', 0) }}%">Sell tax / unit ⓘ</th>
-      <th class="text-end">Margin / unit</th>
-      <th class="text-end">Margin %</th>
-      <th class="text-end">Buy vol.</th>
-      <th class="text-end">Full batch</th>
-      <th class="text-end">Batch margin</th>
+          title="Taxe de vente : {{ st.get('sales_taxes', 0) }}% + marge de sécurité : {{ st.get('safety_tax', 0) }}% = {{ st.get('sales_taxes', 0) + st.get('safety_tax', 0) }}%">Taxe de vente / unité ⓘ</th>
+      <th class="text-end">Marge / unité</th>
+      <th class="text-end">Marge (%)</th>
+      <th class="text-end">Vol. d’achat</th>
+      <th class="text-end">Lot complet</th>
+      <th class="text-end">Marge par lot</th>
     </tr>
     {% for cp in buy_orders %}
     {% if cp.buy_volume > cp.full_batch_amount * 2 %}
@@ -30,7 +31,7 @@
     {% endif %}
       <td class="trade_hub_name">{{ cp.trade_hub_name }}</td>
       <td class="item_name">
-        <a href="{{ url_for('items.show', slug=cp.item_slug or cp.eve_item_id) }}">{{ cp.item_name }}</a>
+        <a href="{{ url_for('items.show', slug=cp.item_slug or cp.eve_item_id) }}">{{ localized_names.get(cp.eve_item_id, cp.item_name) }}</a>
       </td>
       <td class="text-nowrap text-center">
         {% with eve_item_id = cp.eve_item_id %}{% include 'shared/_order_status_icons.html' %}{% endwith %}
@@ -56,7 +57,7 @@
       <td class="text-end">{{ cp.margin_full_batch | isk }}</td>
     </tr>
     {% else %}
-    <tr><td colspan="12" class="text-center text-muted">No buy orders found.</td></tr>
+    <tr><td colspan="12" class="text-center text-muted">Aucun ordre d’achat trouvé.</td></tr>
     {% endfor %}
   </table>
 </div>

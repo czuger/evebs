@@ -7,9 +7,8 @@ Create Date: 2026-06-03 16:46:36.146379
 """
 from typing import Sequence, Union
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision: str = 'f0f0056bec00'
 down_revision: Union[str, None] = 'a0e132bfde89'
@@ -17,17 +16,7 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
-def upgrade() -> None:
-    conn = op.get_bind()
-
-    # Add activity_type column; existing rows are all manufacturing blueprints
-    conn.execute(sa.text(
-        "ALTER TABLE blueprints ADD COLUMN activity_type VARCHAR(20) NOT NULL DEFAULT 'manufacturing'"
-    ))
-
-    # Recreate jita_manufacturing_margins filtered to manufacturing blueprints only
-    conn.execute(sa.text('DROP MATERIALIZED VIEW IF EXISTS jita_manufacturing_margins'))
-    conn.execute(sa.text("""
+_MANUFACTURING_VIEW = """
         CREATE MATERIALIZED VIEW jita_manufacturing_margins AS
         WITH mat_costs AS (
             SELECT
@@ -56,11 +45,9 @@ def upgrade() -> None:
         JOIN eve_items ei        ON ei.id        = mc.produced_type_id
         JOIN jita_prices jp_prod ON jp_prod.id   = mc.produced_type_id
         WITH NO DATA
-    """))
-    conn.execute(sa.text('CREATE UNIQUE INDEX ON jita_manufacturing_margins (id)'))
+    """
 
-    # Create jita_reaction_margins
-    conn.execute(sa.text("""
+_REACTION_VIEW = """
         CREATE MATERIALIZED VIEW jita_reaction_margins AS
         WITH mat_costs AS (
             SELECT
@@ -87,9 +74,31 @@ def upgrade() -> None:
         JOIN eve_items ei        ON ei.id        = mc.produced_type_id
         JOIN jita_prices jp_prod ON jp_prod.id   = mc.produced_type_id
         WITH NO DATA
-    """))
+    """
+
+
+def upgrade() -> None:
+    """Add activity_type to blueprints and jita_reaction_margins view."""
+    conn = op.get_bind()
+
+    # Add activity_type column; existing rows are all manufacturing blueprints
+    conn.execute(sa.text(
+        "ALTER TABLE blueprints ADD COLUMN activity_type VARCHAR(20) NOT NULL DEFAULT 'manufacturing'"
+    ))
+
+    # Recreate jita_manufacturing_margins filtered to manufacturing blueprints only
+    conn.execute(sa.text('DROP MATERIALIZED VIEW IF EXISTS jita_manufacturing_margins'))
+    conn.execute(sa.text(_MANUFACTURING_VIEW))
+    conn.execute(sa.text('CREATE UNIQUE INDEX ON jita_manufacturing_margins (id)'))
+
+    # Create jita_reaction_margins
+    conn.execute(sa.text(_REACTION_VIEW))
     conn.execute(sa.text('CREATE UNIQUE INDEX ON jita_reaction_margins (id)'))
 
 
 def downgrade() -> None:
+    """Require a backup when reverting the change would lose historical data.
+
+Raises:
+    NotImplementedError: This revision has no automatic reversal."""
     raise NotImplementedError('Downgrade not supported — restore from backup.')

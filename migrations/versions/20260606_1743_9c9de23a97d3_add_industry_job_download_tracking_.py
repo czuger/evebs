@@ -7,9 +7,8 @@ Create Date: 2026-06-06 17:43:54.564676
 """
 from typing import Sequence, Union
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision: str = '9c9de23a97d3'
 down_revision: Union[str, None] = '7fe8b1486ef5'
@@ -18,6 +17,7 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
+    """Add industry job download tracking columns to users."""
     conn = op.get_bind()
     conn.execute(sa.text("""
         CREATE TABLE IF NOT EXISTS industry_jobs (
@@ -59,6 +59,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    """Restore the table and view definitions expected by the previous revision."""
     op.drop_table('industry_jobs')
     op.drop_column('users', 'last_industry_jobs_download')
     op.drop_column('users', 'download_industry_jobs_running')

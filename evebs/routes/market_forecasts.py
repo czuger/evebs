@@ -1,13 +1,17 @@
 from types import SimpleNamespace
 
-from flask import Blueprint as FlaskBlueprint, render_template, request, abort
+from flask import Blueprint as FlaskBlueprint
+from flask import abort, render_template, request
 from flask_login import login_required
 from sqlalchemy import text
 
 from config import PER_PAGE
 from evebs.extensions import db
 from evebs.models import (
-    EveItem, MarketHistory, MarketProphetForecast, MarketProphetForecastErrors,
+    EveItem,
+    MarketHistory,
+    MarketProphetForecast,
+    MarketProphetForecastErrors,
 )
 from evebs.utils import SimplePagination
 
@@ -15,6 +19,13 @@ bp = FlaskBlueprint('market_forecasts', __name__)
 
 FORGE_REGION_ID = 10000002   # The Forge (Jita) — only region forecast for now.
 INDEX_CONFIDENCE = 0.95      # the only confidence level computed/shown
+_ITEM_MATCH = '(LOWER(ei.name) LIKE :q OR LOWER(ei.label_fr) LIKE :q)'
+_FORECAST_ERRORS = {
+    'not_prophet_ready': 'Les paramètres de prévision ne sont pas disponibles.',
+    'not_enough_history': 'L’historique du marché est insuffisant.',
+    'unreliable_volume': 'Le volume des ventes est trop irrégulier.',
+    'zero_division': 'Le modèle prévoit un prix ou un volume nul.',
+}
 
 # One row per item: its last forecast day (DISTINCT ON latest forecast_date) at the
 # index confidence, joined to eve_items. Ordered by predicted volume desc.
@@ -41,21 +52,22 @@ _LIST = """
 
 @bp.route('/market_forecasts')
 @login_required
-def index():
+def index() -> str:
+    """Rank Forge market forecasts by predicted volume."""
     page = request.args.get('page', 1, type=int)
     q = request.args.get('q', '', type=str).strip()
 
     params = {'region': FORGE_REGION_ID, 'confidence': INDEX_CONFIDENCE}
     where = ''
     if q:
-        where = 'WHERE LOWER(ei.name) LIKE :q'
+        where = f'WHERE {_ITEM_MATCH}'
         params['q'] = f'%{q.lower()}%'
 
     total = db.session.execute(
         text('SELECT COUNT(*) FROM (SELECT DISTINCT mpf.type_id '
              'FROM market_prophet_forecasts mpf JOIN eve_items ei ON ei.id = mpf.type_id '
              'WHERE mpf.region_id = :region AND mpf.confidence = :confidence '
-             + ('AND LOWER(ei.name) LIKE :q ' if q else '') + ') t'),
+             + (f'AND {_ITEM_MATCH} ' if q else '') + ') t'),
         params,
     ).scalar()
 
@@ -68,12 +80,17 @@ def index():
     pagination = SimplePagination(page, PER_PAGE, total) if total else None
     return render_template('market_forecasts/index.html',
                            rows=rows, pagination=pagination, q=q,
-                           title='Market forecasts')
+                           title='Prévisions de marché')
 
 
 @bp.route('/market_forecasts/<int:type_id>')
 @login_required
-def show(type_id):
+def show(type_id: int) -> str:
+    """Compare an item's Prophet forecast interval with the observed market history.
+
+    Args:
+        type_id: Catalog item type ID.
+    """
     item = EveItem.query.get(type_id)
     forecast_rows = (MarketProphetForecast.query
                      .filter_by(region_id=FORGE_REGION_ID, type_id=type_id, confidence=INDEX_CONFIDENCE)
@@ -114,7 +131,7 @@ def show(type_id):
                            hist_avg=hist_avg, hist_low=hist_low,
                            hist_high=hist_high, hist_vol=hist_vol,
                            has_forecast=bool(forecast_rows),
-                           error=error,
+                           error_message=_FORECAST_ERRORS.get(error.reason, 'La prévision est indisponible.') if error else None,
                            confidence=INDEX_CONFIDENCE,
                            quality_pct=forecast_rows[0].price_spread_pct if forecast_rows else None,
-                           title=f'Market forecast for {item.name if item else type_id}')
+                           title=f'Prévision de marché pour {item.display_name if item else type_id}')

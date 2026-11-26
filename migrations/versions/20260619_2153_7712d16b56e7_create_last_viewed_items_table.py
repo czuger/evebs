@@ -7,9 +7,8 @@ Create Date: 2026-06-19 21:53:53.431639
 """
 from typing import Sequence, Union
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision: str = '7712d16b56e7'
 down_revision: Union[str, None] = '79f78d69e69f'
@@ -18,6 +17,7 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
+    """Create last_viewed_items table."""
     op.create_table(
         'user_last_viewed_items',
         sa.Column('id', sa.Integer(), nullable=False),
@@ -33,4 +33,5 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    """Restore the table and view definitions expected by the previous revision."""
     op.drop_table('user_last_viewed_items')

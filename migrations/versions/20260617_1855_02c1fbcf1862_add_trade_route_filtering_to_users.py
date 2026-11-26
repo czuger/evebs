@@ -7,10 +7,9 @@ Create Date: 2026-06-17 18:55:32.516981
 """
 from typing import Sequence, Union
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 from sqlalchemy.dialects import postgresql
-
 
 revision: str = '02c1fbcf1862'
 down_revision: Union[str, None] = '2a7fce6a77c3'
@@ -19,6 +18,7 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
+    """Add trade_route_filtering to users."""
     op.add_column('users', sa.Column(
         'trade_route_filtering',
         postgresql.JSONB(astext_type=sa.Text()),
@@ -28,4 +28,5 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    """Restore the table and view definitions expected by the previous revision."""
     op.drop_column('users', 'trade_route_filtering')

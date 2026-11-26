@@ -21,17 +21,29 @@ class UniverseStation(db.Model):
     universe_system = db.relationship('UniverseSystem', back_populates='universe_stations')
 
     @property
-    def services(self):
+    def services(self) -> list[str]:
+        """List the facilities available at the station."""
         return json.loads(self._services or '[]')
 
     @services.setter
-    def services(self, value):
+    def services(self, value: list[str]) -> None:
+        """Store the station services as JSON text.
+
+        Args:
+            value: ESI service identifiers.
+        """
         self._services = json.dumps(value)
 
     @property
-    def industry_costs_indices(self):
+    def industry_costs_indices(self) -> dict[str, float]:
+        """Read the station’s cost index by activity."""
         return json.loads(self._industry_costs_indices or '{}') if self._industry_costs_indices else {}
 
     @industry_costs_indices.setter
-    def industry_costs_indices(self, value):
+    def industry_costs_indices(self, value: dict[str, float] | None) -> None:
+        """Update the station’s stored activity indices.
+
+        Args:
+            value: Activity rates, or no rates when the data is unavailable.
+        """
         self._industry_costs_indices = json.dumps(value) if value else None

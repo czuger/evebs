@@ -3,13 +3,13 @@
 <div class="d-flex align-items-center gap-3 my-4">
   {% if product %}
   <img src="https://imageserver.eveonline.com/Type/{{ product.id }}_64.png"
-       alt="{{ product.name }}" class="rounded">
+       alt="{{ product.display_name }}" class="rounded">
   {% endif %}
   <div>
-    <h3 class="mb-0">Material modifications{% if product %} — {{ product.name }}{% endif %}</h3>
+    <h3 class="mb-0">Ajustements des matériaux{% if product %} — {{ product.display_name }}{% endif %}</h3>
     <p class="text-muted small mb-0 mt-1">
-      <strong>Material reduction %</strong> reduces the materials counted for this blueprint on the
-      <strong>Components to buy</strong> screen (e.g. 10 = 10 % fewer). Blank or 0 = no reduction.
+      <strong>Réduction des matériaux (%)</strong> réduit les quantités de matériaux retenues pour ce plan dans la page
+      <strong>Composants à acheter</strong> (par exemple, 10 réduit la quantité de 10 %). Laissez vide ou saisissez 0 pour conserver la quantité.
     </p>
   </div>
 </div>
@@ -19,7 +19,7 @@
     <div class="card-body">
       <div class="row g-3">
         <div class="col-12 col-md-3">
-          <label class="form-label">Material reduction %</label>
+          <label class="form-label">Réduction des matériaux (%)</label>
           <input type="number" name="reduction_pct" step="0.01" min="0" max="100" class="form-control"
                  value="{{ reduction_pct }}">
         </div>
@@ -27,6 +27,6 @@
     </div>
   </div>
 
-  <button type="submit" class="btn btn-primary">Save</button>
+  <button type="submit" class="btn btn-primary">Enregistrer</button>
 </form>
 {% endblock %}

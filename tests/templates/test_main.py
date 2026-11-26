@@ -1,8 +1,8 @@
-from flask import render_template
+from flask import Flask, render_template
 
 
-class TestIndexTemplate:
-    def test_renders_title(self, app):
-        with app.test_request_context('/'):
-            html = render_template('index.html', title='Eve Online Business Advisor')
-        assert 'Eve Online Business Advisor' in html
+def test_renders_title(app: Flask) -> None:
+    """Render title in the response."""
+    with app.test_request_context('/'):
+        html = render_template('index.html', title='Eve Online Business Advisor')
+    assert 'Eve Online Business Advisor' in html

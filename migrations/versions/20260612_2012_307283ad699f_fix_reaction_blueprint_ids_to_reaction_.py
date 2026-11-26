@@ -14,9 +14,8 @@ import json
 import os
 from typing import Sequence, Union
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision: str = '307283ad699f'
 down_revision: Union[str, None] = 'ca692be09df0'
@@ -34,7 +33,7 @@ _FKS = [
 ]
 
 
-def _prod_to_formula():
+def _prod_to_formula() -> dict[int, int]:
     """produced_type_id → reaction-formula type id (the blueprint `_key`) from the SDE."""
     mapping = {}
     with open(BLUEPRINTS_JSONL) as f:
@@ -50,6 +49,7 @@ def _prod_to_formula():
 
 
 def upgrade() -> None:
+    """Fix reaction blueprint ids to reaction formula type."""
     conn = op.get_bind()
 
     # 1. Recreate the FKs with ON UPDATE CASCADE (keep ON DELETE NO ACTION).
@@ -86,4 +86,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    """Require a backup when reverting the change would lose historical data.
+
+Raises:
+    NotImplementedError: This revision has no automatic reversal."""
     raise NotImplementedError('Downgrade not supported — restore from backup.')

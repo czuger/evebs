@@ -1,13 +1,13 @@
 {% extends 'base.html' %}
 {% block content %}
 <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
-  <h2 class="mb-0">Trade hubs</h2>
+  <h2 class="mb-0">Places de marché</h2>
   <span class="text-muted small">
-    <span id="hub-count">{{ user_trade_hubs_ids | length }}</span> of
+    <span id="hub-count">{{ user_trade_hubs_ids | length }}</span> de
     {{ (inner_trade_hubs | length) + (outer_trade_hubs | length) }} selected
   </span>
 </div>
-<p class="text-muted small mb-3">Pick the hubs to monitor — changes save instantly.</p>
+<p class="text-muted small mb-3">Choisissez les places de marché à surveiller. Les changements sont enregistrés immédiatement.</p>
 
 <div class="row g-3">
   {% for group_title, group_hubs in [('Main hubs', inner_trade_hubs), ('Other hubs', outer_trade_hubs)] %}
@@ -15,7 +15,7 @@
     <div class="card h-100">
       <div class="card-header d-flex align-items-center justify-content-between">
         <span class="fw-semibold">{{ group_title }}</span>
-        <button type="button" class="btn btn-sm btn-outline-secondary select-all-btn">Select all</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary select-all-btn">Tout sélectionner</button>
       </div>
       <ul class="list-group list-group-flush">
         {% for th in group_hubs %}
@@ -33,7 +33,7 @@
           </div>
         </li>
         {% else %}
-        <li class="list-group-item text-muted small">No hubs.</li>
+        <li class="list-group-item text-muted small">Aucune place de marché.</li>
         {% endfor %}
       </ul>
     </div>
@@ -53,7 +53,7 @@ function saveHub(cb) {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: 'id=' + encodeURIComponent(cb.value) + '&check_state=' + encodeURIComponent(cb.checked)
-  }).catch(function() { alert('Update failed.'); });
+  }).catch(function() { alert('La mise à jour a échoué.'); });
 }
 document.querySelectorAll('.trade-hub-checkbox').forEach(function(cb) {
   cb.addEventListener('change', function() { saveHub(cb); refreshCount(); });

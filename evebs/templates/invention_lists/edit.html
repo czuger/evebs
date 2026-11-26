@@ -1,18 +1,18 @@
 {% extends 'base.html' %}
 {% block content %}
-<h2>Invention list <span class="badge bg-secondary">{{ invention_lists | length }}</span></h2>
-<p class="text-muted small mb-3">Items queued for invention runs.</p>
+<h2>Liste d’invention <span class="badge bg-secondary">{{ invention_lists | length }}</span></h2>
+<p class="text-muted small mb-3">Plans en attente d’invention.</p>
 <form action="{{ url_for('invention_lists.edit') }}" method="get">
   <table class="table table-sm">
     <tr>
-      <th>Item</th>
-      <th>Trade hub</th>
-      <th>Runs</th>
+      <th>Objet</th>
+      <th>Place de marché</th>
+      <th>Cycles</th>
       <th></th>
     </tr>
     {% for il in invention_lists %}
     <tr>
-      <td><a href="{{ url_for('items.show', slug=il.eve_item.slug or il.eve_item.id) }}">{{ il.eve_item.name }}</a></td>
+      <td><a href="{{ url_for('items.show', slug=il.eve_item.slug or il.eve_item.id) }}">{{ il.eve_item.display_name }}</a></td>
       <td>{{ il.universe_system.name }}</td>
       <td>{{ il.runs_count or 1 }}</td>
       <td>
@@ -24,13 +24,13 @@
       </td>
     </tr>
     {% else %}
-    <tr><td colspan="4" class="text-center text-muted">Invention list is empty.</td></tr>
+    <tr><td colspan="4" class="text-center text-muted">La liste d’invention est vide.</td></tr>
     {% endfor %}
   </table>
   {% if invention_lists %}
   <form action="{{ url_for('invention_lists.clear_all') }}" method="post"
-        onsubmit="return confirm('Delete all entries?')">
-    <button type="submit" class="btn btn-outline-danger btn-sm">Delete all</button>
+        onsubmit="return confirm('Supprimer toutes les entrées ?')">
+    <button type="submit" class="btn btn-outline-danger btn-sm">Tout supprimer</button>
   </form>
   {% endif %}
 </form>

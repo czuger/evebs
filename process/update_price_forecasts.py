@@ -15,6 +15,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from sqlalchemy import text
+from sqlalchemy.orm import Session
 
 from config import set_logger
 from evebs import create_db_app
@@ -73,10 +74,16 @@ WHERE COALESCE(l.lin_forecast, j.min_sell_price) IS NOT NULL
 """
 
 
-def refresh_forecast_mvs(session=None):
+
+
+def refresh_forecast_mvs(session: Session | None = None) -> dict[str, int]:
     """Refresh the dual-window (7d + 30d) linear-regression forecast MVs (price + volume,
     non-concurrent) from sales_finals. Returns the per-MV item counts. Cheap enough to run
-    every market-refresh pass; does NOT touch the jita_price_forecasts table or Prophet rows."""
+    every market-refresh pass; does NOT touch the jita_price_forecasts table or Prophet rows.
+
+    Args:
+        session: Database session to use instead of the default Flask session.
+    """
     session = session or db.session
     session.execute(text('REFRESH MATERIALIZED VIEW jita_price_forecast_linear_regression'))
     session.execute(text('REFRESH MATERIALIZED VIEW jita_volume_forecast_linear_regression'))
@@ -90,7 +97,7 @@ def refresh_forecast_mvs(session=None):
     return {'price_items': price_items, 'vol_items': vol_items}
 
 
-def update_price_forecasts():
+def update_price_forecasts() -> dict[str, int]:
     """Recompute the jita_price_forecasts table and refresh the forecast materialized views.
     Returns counts."""
     db.session.execute(text('DELETE FROM jita_price_forecasts'))
@@ -111,7 +118,8 @@ def update_price_forecasts():
             'price_items': mvs['price_items'], 'vol_items': mvs['vol_items']}
 
 
-def main():
+def main() -> None:
+    """Recompute market forecasts unless the CLI requests a no-op run."""
     parser = argparse.ArgumentParser(description='Recompute the jita_price_forecasts table.')
     parser.add_argument('-n', '--no-op', action='store_true',
                         help='Dry-run: print current row count, do not recompute.')

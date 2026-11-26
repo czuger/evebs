@@ -67,5 +67,6 @@ class Blueprint(db.Model):
     users = db.relationship('User', secondary='user_blueprints', back_populates='blueprints')
 
     @property
-    def batch_elements_count(self):
+    def batch_elements_count(self) -> int:
+        """Count the output if the blueprint runs at its production limit."""
         return self.prod_qtt * self.nb_runs

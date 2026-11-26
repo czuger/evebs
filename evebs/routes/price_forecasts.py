@@ -1,13 +1,16 @@
 from types import SimpleNamespace
 
-from flask import Blueprint as FlaskBlueprint, render_template, request
+from flask import Blueprint as FlaskBlueprint
+from flask import render_template, request
 from flask_login import login_required
 from sqlalchemy import text
 
 from config import PER_PAGE
 from evebs.extensions import db
 from evebs.models import (
-    EveItem, JitaPriceForecastLinearRegression, JitaVolumeForecastLinearRegression,
+    EveItem,
+    JitaPriceForecastLinearRegression,
+    JitaVolumeForecastLinearRegression,
 )
 from evebs.utils import SimplePagination
 
@@ -70,14 +73,15 @@ _LIST = """
 
 @bp.route('/price_forecasts')
 @login_required
-def index():
+def index() -> str:
+    """List linear-regression forecasts with an optional item search."""
     page = request.args.get('page', 1, type=int)
     q = request.args.get('q', '', type=str).strip()
 
     where = ''
     params = {}
     if q:
-        where = 'WHERE LOWER(ei.name) LIKE :q'
+        where = 'WHERE (LOWER(ei.name) LIKE :q OR LOWER(ei.label_fr) LIKE :q)'
         params['q'] = f'%{q.lower()}%'
 
     total = db.session.execute(
@@ -99,7 +103,12 @@ def index():
 
 @bp.route('/price_forecasts/<int:item_id>')
 @login_required
-def show(item_id):
+def show(item_id: int) -> str:
+    """Display Jita price and volume forecasts alongside observed sales.
+
+    Args:
+        item_id: Catalog item type ID.
+    """
     item = EveItem.query.get_or_404(item_id)
     price_rows = (JitaPriceForecastLinearRegression.query
                   .filter_by(type_id=item_id)
@@ -125,4 +134,4 @@ def show(item_id):
                            vol_metrics=vol_rows[0] if vol_rows else None,
                            price_series=price_series, vol_series=vol_series,
                            hist_price_series=hist_price_series, hist_vol_series=hist_vol_series,
-                           title=f'Price and volume forecast for {item.name}')
+                           title=f'Prévision de prix et de volume pour {item.display_name}')

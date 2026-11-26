@@ -1,13 +1,14 @@
 from types import SimpleNamespace
 
-from flask import Blueprint as FlaskBlueprint, render_template, request, abort
-from flask_login import login_required, current_user
-from sqlalchemy import text, bindparam
+from flask import Blueprint as FlaskBlueprint
+from flask import abort, render_template, request
+from flask_login import current_user, login_required
+from sqlalchemy import bindparam, text
 
-from evebs.extensions import db
-from evebs.models import EveItem, TradeRouteBuy
-from evebs.utils import SimplePagination
 from config import PER_PAGE
+from evebs.extensions import db
+from evebs.models import EveItem, TradeRouteBuy, User
+from evebs.utils import SimplePagination
 
 bp = FlaskBlueprint('trade_routes', __name__)
 
@@ -88,9 +89,68 @@ ORDER BY total_profit DESC, eve_item_id
 """
 
 
+def _parse_route(route: str, permitted_hubs: set[int]) -> tuple[int | None, int | None]:
+    """Accept only routes between two distinct hubs selected by the character.
+
+    Args:
+        route: Source and destination IDs separated by an underscore.
+        permitted_hubs: Systems enabled in the character's market preferences.
+
+    Returns:
+        The permitted pair, or two empty values for an invalid filter.
+    """
+    parts = route.split('_')
+    if len(parts) != 2 or not all(part.isdecimal() and len(part) <= 10 for part in parts):
+        return None, None
+    source, destination = map(int, parts)
+    if source == destination or source not in permitted_hubs or destination not in permitted_hubs:
+        return None, None
+    return source, destination
+
+
+def _ranked_routes(
+    user: User, hub_ids: list[int], src_hub: int | None, dst_hub: int | None, page: int,
+) -> tuple[list[SimpleNamespace], SimplePagination | None]:
+    """Apply the character's taxes and route filter to the profit ranking.
+
+    Args:
+        user: Character whose tax and market preferences apply.
+        hub_ids: Systems eligible for trade.
+        src_hub: Optional departure filter.
+        dst_hub: Optional destination filter.
+        page: One-based view page.
+
+    Returns:
+        The ranked routes on the page and pagination when routes exist.
+    """
+    if len(hub_ids) < 2:
+        return [], None
+    st = user.sales_taxes or {}
+    sell_tax = (st.get('sales_taxes', 0) + st.get('safety_tax', 0)) / 100.0
+    sell_fee = (st.get('broker_fee_taxes', 0) + st.get('sales_taxes', 0)
+                + st.get('safety_tax', 0)) / 100.0
+    buy_only = (user.trade_route_filtering or {}).get('buy_orders_only', False)
+    params = {'hub_ids': hub_ids, 'cargo': CARGO_M3,
+              'sell_tax': sell_tax, 'sell_fee': sell_fee,
+              'src_hub': src_hub, 'dst_hub': dst_hub,
+              'buy_only': buy_only}
+    hub_bind = bindparam('hub_ids', expanding=True)
+    count_stmt = text(f'SELECT COUNT(*) FROM ({_SQL}) t').bindparams(hub_bind)
+    data_stmt = text(_SQL + ' LIMIT :limit OFFSET :offset').bindparams(hub_bind)
+
+    total = db.session.execute(count_stmt, params).scalar() or 0
+    rows_raw = db.session.execute(
+        data_stmt, {**params, 'limit': PER_PAGE, 'offset': (page - 1) * PER_PAGE},
+    ).mappings().all()
+    rows = [SimpleNamespace(**r) for r in rows_raw]
+    pagination = SimplePagination(page, PER_PAGE, total) if total else None
+    return rows, pagination
+
+
 @bp.route('/trade_routes')
 @login_required
-def show():
+def show() -> str:
+    """Rank profitable trips between the character's selected trade hubs."""
     user = current_user
     page = request.args.get('page', 1, type=int)
 
@@ -98,57 +158,24 @@ def show():
     hub_ids = [h.id for h in sorted_hubs]
     hubs = {h.id: h.name for h in sorted_hubs}
 
-    # Optional single-route filter ("<src_id>_<dst_id>"); ignored unless both hubs are
-    # the user's own and distinct.
     selected_route = request.args.get('route', '', type=str)
-    src_hub = dst_hub = None
-    if selected_route:
-        parts = selected_route.split('_')
-        if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
-            s, d = int(parts[0]), int(parts[1])
-            if s in hubs and d in hubs and s != d:
-                src_hub, dst_hub = s, d
-            else:
-                selected_route = ''
-        else:
-            selected_route = ''
+    src_hub, dst_hub = _parse_route(selected_route, set(hub_ids))
+    if src_hub is None:
+        selected_route = ''
 
-    # All ordered hub pairs, for the filter dropdown.
     route_options = [
         {'value': f'{s}_{d}', 'label': f'{hubs[s]} → {hubs[d]}'}
         for s in hub_ids for d in hub_ids if s != d
     ]
 
-    rows = []
-    pagination = None
-    if len(hub_ids) >= 2:
-        st = user.sales_taxes or {}
-        sell_tax = (st.get('sales_taxes', 0) + st.get('safety_tax', 0)) / 100.0
-        sell_fee = (st.get('broker_fee_taxes', 0) + st.get('sales_taxes', 0)
-                    + st.get('safety_tax', 0)) / 100.0
-        buy_only = (user.trade_route_filtering or {}).get('buy_orders_only', False)
-        params = {'hub_ids': hub_ids, 'cargo': CARGO_M3,
-                  'sell_tax': sell_tax, 'sell_fee': sell_fee,
-                  'src_hub': src_hub, 'dst_hub': dst_hub,
-                  'buy_only': buy_only}
-        hub_bind = bindparam('hub_ids', expanding=True)
-        count_stmt = text(f'SELECT COUNT(*) FROM ({_SQL}) t').bindparams(hub_bind)
-        data_stmt = text(_SQL + ' LIMIT :limit OFFSET :offset').bindparams(hub_bind)
-
-        total = db.session.execute(count_stmt, params).scalar() or 0
-        rows_raw = db.session.execute(
-            data_stmt, {**params, 'limit': PER_PAGE, 'offset': (page - 1) * PER_PAGE},
-        ).mappings().all()
-        rows = [SimpleNamespace(**r) for r in rows_raw]
-        if total:
-            pagination = SimplePagination(page, PER_PAGE, total)
+    rows, pagination = _ranked_routes(user, hub_ids, src_hub, dst_hub, page)
 
     # Keys of already-saved routes, to pre-check the "Save" checkboxes.
     saved_keys = {(b.eve_item_id, b.src_hub_id, b.dst_hub_id)
                   for b in user.trade_route_buys}
 
     return render_template('trade_routes/show.html',
-                           title='Trade routes',
+                           title='Routes commerciales',
                            routes=rows,
                            hubs=hubs,
                            hub_count=len(hub_ids),
@@ -161,7 +188,8 @@ def show():
 
 @bp.route('/trade_routes/saved/toggle', methods=['POST'])
 @login_required
-def save_toggle():
+def save_toggle() -> tuple[str, int]:
+    """Persist whether the character saved the selected trade route."""
     user = current_user
     item_id = request.form.get('item_id', type=int)
     src_hub_id = request.form.get('src_hub_id', type=int)
@@ -193,19 +221,21 @@ def save_toggle():
 
 @bp.route('/trade_routes/saved')
 @login_required
-def saved():
+def saved() -> str:
+    """Show the saved routes and quantities used in the EVE export."""
     buys = sorted(current_user.trade_route_buys,
                   key=lambda b: ((b.src_hub.name if b.src_hub else ''),
                                  (b.dst_hub.name if b.dst_hub else ''),
                                  (b.eve_item.name if b.eve_item else '')))
     return render_template('trade_routes/saved.html',
-                           title='Trade buy list',
+                           title='Liste d’achats commerciaux',
                            buys=buys)
 
 
 @bp.route('/trade_routes/saved/update', methods=['POST'])
 @login_required
-def saved_update():
+def saved_update() -> tuple[str, int]:
+    """Update the quantity on a saved route owned by the character."""
     buy = db.session.get(TradeRouteBuy, request.form.get('id', type=int))
     if buy is None or buy.user_id != current_user.id:
         abort(404)
@@ -216,7 +246,8 @@ def saved_update():
 
 @bp.route('/trade_routes/saved/delete', methods=['POST'])
 @login_required
-def saved_delete():
+def saved_delete() -> tuple[str, int]:
+    """Delete a single saved route owned by the character."""
     buy = db.session.get(TradeRouteBuy, request.form.get('id', type=int))
     if buy is None or buy.user_id != current_user.id:
         abort(404)
@@ -227,7 +258,8 @@ def saved_delete():
 
 @bp.route('/trade_routes/saved/delete_all', methods=['POST'])
 @login_required
-def saved_delete_all():
+def saved_delete_all() -> tuple[str, int]:
+    """Clear every trade route saved by the character."""
     TradeRouteBuy.query.filter_by(user_id=current_user.id).delete()
     db.session.commit()
     return ('', 200)

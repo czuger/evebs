@@ -7,9 +7,8 @@ Create Date: 2026-06-02 21:33:45.258663
 """
 from typing import Sequence, Union
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision: str = '078a83111fd8'
 down_revision: Union[str, None] = '81767af4e68d'
@@ -18,6 +17,7 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
+    """Add unknown_structures table."""
     op.create_table(
         'unknown_structures',
         sa.Column('id', sa.BigInteger(), primary_key=True, autoincrement=False),
@@ -28,4 +28,5 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    """Restore the table and view definitions expected by the previous revision."""
     op.drop_table('unknown_structures')

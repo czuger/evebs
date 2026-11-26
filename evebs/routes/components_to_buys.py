@@ -1,15 +1,23 @@
 import math
 from types import SimpleNamespace
+from typing import Literal
 
-from flask import Blueprint as FlaskBlueprint, render_template, request
-from flask_login import login_required, current_user
+from flask import Blueprint as FlaskBlueprint
+from flask import render_template, request
+from flask_login import current_user, login_required
 from sqlalchemy import func
 
 from evebs.extensions import db
 from evebs.models import (
-    EveItem, JitaMinPrice, ProductionList, ReactionList, BlueprintModification,
-    UserAsset, UniverseStation, UniverseStructure, UnknownStructure,
+    BlueprintModification,
+    EveItem,
+    JitaMinPrice,
+    ProductionList,
+    ReactionList,
+    User,
+    UserAsset,
 )
+from evebs.routes.asset_locations import user_asset_locations
 
 bp = FlaskBlueprint('components_to_buys', __name__)
 
@@ -17,70 +25,63 @@ bp = FlaskBlueprint('components_to_buys', __name__)
 TECH2_MATERIAL_FACTOR = 0.98
 
 
-def _compute_components(user, kind) -> list:
-    """Aggregate direct materials needed for the user's active runs of one activity.
+def _material_quantities(
+    user: User, kind: Literal['production', 'reaction'],
+) -> dict[int, int]:
+    """Add up material requirements after character and blueprint reductions.
 
-    `kind` is 'production' or 'reaction'. Production applies per-user blueprint modification
-    factors (material efficiency) and the Tech II 2% reduction; reaction applies the user's
-    reaction material_consumption modifier (<= 0). Material chain is read from
-    Blueprint.manufacturing_tree (JSONB column), populated by process/update_blueprints.py.
-    Returns a list of SimpleNamespace with eve_item_id, eve_item_name, qtt_to_buy,
-    total_cost, required_volume, base_item — matching the template's expected shape.
+    Args:
+        user: Character whose active runs and material modifiers apply.
+        kind: Production or reaction list to calculate.
+
+    Returns:
+        Required units by material type ID.
     """
-    # Aggregate required quantities per material for the requested activity only.
     material_qtys: dict[int, int] = {}
     if kind == 'production':
-        production_lists = (
-            ProductionList.query
-            .filter_by(user_id=user.id)
-            .filter(ProductionList.runs_count > 0)
-            .all()
-        )
-        # Build per-blueprint modification factor map
-        mods = {
-            bm.blueprint_id: bm.percent_modification_value
-            for bm in BlueprintModification.query.filter_by(user_id=user.id).all()
+        entries = ProductionList.query.filter_by(user_id=user.id).filter(ProductionList.runs_count > 0).all()
+        modifiers = {
+            mod.blueprint_id: mod.percent_modification_value
+            for mod in BlueprintModification.query.filter_by(user_id=user.id).all()
         }
-        for pl in production_lists:
-            item = pl.eve_item
-            if not item or not item.blueprint_id or not item.blueprint:
-                continue
-            chain = item.blueprint.manufacturing_tree
-            if not chain:
-                continue
-            mod = mods.get(item.blueprint_id, 1.0)
-            if item.blueprint.is_invented_from_id is not None:   # Tech II: 2% material reduction
-                mod *= TECH2_MATERIAL_FACTOR
-            for mat_id_str, mat_data in chain.items():
-                mat_id = int(mat_id_str)
-                qty = math.ceil(mat_data['quantity'] * pl.runs_count * mod)
-                material_qtys[mat_id] = material_qtys.get(mat_id, 0) + qty
+        reaction_factor = 1.0
     else:
-        reaction_lists = (
-            ReactionList.query
-            .filter_by(user_id=user.id)
-            .filter(ReactionList.runs_count > 0)
-            .all()
-        )
-        # Reaction material-consumption modifier (always <= 0 → a reduction).
-        rxn_factor = 1.0 + (user.reaction_modifications or {}).get('material_consumption', 0) / 100.0
-        for rl in reaction_lists:
-            item = rl.eve_item
-            if not item or not item.blueprint_id or not item.blueprint:
-                continue
-            chain = item.blueprint.manufacturing_tree
-            if not chain:
-                continue
-            for mat_id_str, mat_data in chain.items():
-                mat_id = int(mat_id_str)
-                qty = math.ceil(mat_data['quantity'] * rl.runs_count * rxn_factor)
-                material_qtys[mat_id] = material_qtys.get(mat_id, 0) + qty
+        entries = ReactionList.query.filter_by(user_id=user.id).filter(ReactionList.runs_count > 0).all()
+        modifiers = {}
+        reaction_factor = 1.0 + (user.reaction_modifications or {}).get('material_consumption', 0) / 100.0
 
+    for entry in entries:
+        item = entry.eve_item
+        if not item or not item.blueprint_id or not item.blueprint:
+            continue
+        blueprint = item.blueprint
+        factor = modifiers.get(item.blueprint_id, reaction_factor)
+        if kind == 'production' and blueprint.is_invented_from_id is not None:
+            factor *= TECH2_MATERIAL_FACTOR
+        for material_id, material in (blueprint.manufacturing_tree or {}).items():
+            type_id = int(material_id)
+            quantity = math.ceil(material['quantity'] * entry.runs_count * factor)
+            material_qtys[type_id] = material_qtys.get(type_id, 0) + quantity
+    return material_qtys
+
+
+def _compute_components(
+    user: User, kind: Literal['production', 'reaction'],
+) -> list[SimpleNamespace]:
+    """Price the direct materials needed for all active runs of one activity.
+
+    Args:
+        user: Character whose queues determine the required materials.
+        kind: Production or reaction list to calculate.
+
+    Returns:
+        Purchase rows sorted by their canonical catalog name.
+    """
+    material_qtys = _material_quantities(user, kind)
     if not material_qtys:
         return []
 
     mat_ids = list(material_qtys)
-    # Bulk-load EveItems and Jita prices in one query each
     item_map = {ei.id: ei for ei in EveItem.query.filter(EveItem.id.in_(mat_ids)).all()}
     jma_map = {jma.id: jma.min_sell_price
                for jma in JitaMinPrice.query.filter(JitaMinPrice.id.in_(mat_ids)).all()}
@@ -93,6 +94,7 @@ def _compute_components(user, kind) -> list:
         results.append(SimpleNamespace(
             eve_item_id=mat_id,
             eve_item_name=mat_item.name,
+            display_name=mat_item.display_name,
             qtt_to_buy=qty_needed,
             total_cost=qty_needed * (jma_map.get(mat_id) or 0),
             required_volume=qty_needed * (mat_item.volume or 0),
@@ -102,7 +104,14 @@ def _compute_components(user, kind) -> list:
     return sorted(results, key=lambda r: r.eve_item_name)
 
 
-def _render(kind, title, default_station_id):
+def _render(kind: Literal["production", "reaction"], title: str, default_station_id: int | None) -> str:
+    """Render the component list with optional deductions for stock already on hand.
+
+    Args:
+        kind: Activity used to select the recipes.
+        title: Localized page title.
+        default_station_id: Stored default location for this activity.
+    """
     user = current_user
     # A fresh visit (no station_id in the query) defaults to the user's saved station for
     # this activity; selecting an option or Clear submits station_id explicitly and overrides.
@@ -113,24 +122,7 @@ def _render(kind, title, default_station_id):
 
     components = _compute_components(user, kind)
 
-    stations = (
-        UniverseStation.query
-        .join(UserAsset, UserAsset.universe_station_id == UniverseStation.id)
-        .filter(UserAsset.user_id == user.id)
-        .distinct().all()
-    )
-    known_structures = (
-        UniverseStructure.query
-        .join(UserAsset, UserAsset.universe_structure_id == UniverseStructure.id)
-        .filter(UserAsset.user_id == user.id)
-        .distinct().all()
-    )
-    unknown_structures = (
-        UnknownStructure.query
-        .join(UserAsset, UserAsset.universe_structure_id == UnknownStructure.id)
-        .filter(UserAsset.user_id == user.id)
-        .distinct().all()
-    )
+    stations, known_structures, unknown_structures = user_asset_locations(user.id)
 
     asset_qty = {}
     if station_id:
@@ -161,13 +153,15 @@ def _render(kind, title, default_station_id):
 
 @bp.route('/components_to_buys_for_production')
 @login_required
-def for_production():
+def for_production() -> str:
+    """Show purchases for production, defaulting to the selected industry station."""
     default = (current_user.industry_modifications or {}).get('current_industry_station')
-    return _render('production', 'Components to buy — production', default)
+    return _render('production', 'Composants à acheter — production', default)
 
 
 @bp.route('/components_to_buys_for_reaction')
 @login_required
-def for_reaction():
+def for_reaction() -> str:
+    """Show purchases for reactions, defaulting to the selected reaction station."""
     default = (current_user.reaction_modifications or {}).get('current_reaction_station')
-    return _render('reaction', 'Components to buy — reaction', default)
+    return _render('reaction', 'Composants à acheter — réactions', default)

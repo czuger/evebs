@@ -16,13 +16,19 @@ from datetime import UTC, datetime
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+import logging
+from datetime import date
+
 import numpy as np
 import pandas as pd
+from numpy.typing import NDArray
 from scipy.stats import linregress
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from config import Config, set_logger
+from esi.esi_client import JSONValue
+from evebs.extensions import db
 from evebs.models import EveItem, MarketHistory
 
 logger = set_logger('compute_prophet_params')
@@ -37,9 +43,19 @@ VOL_LOW = 0.05           # < VOL_LOW  → 0.05 (stable)
 VOL_HIGH = 0.15          # < VOL_HIGH → 0.10 (medium); else 0.30 (volatile)
 
 
-def _reliability_score(data_days, missing_ratio, volatility, outlier_ratio, trend_strength):
+
+
+def _reliability_score(data_days: int, missing_ratio: float, volatility: float, outlier_ratio: float, trend_strength: float) -> float:
     """0-100 composite: data coverage (40) + price stability (30) + cleanliness (20) +
-    trend clarity (10). Higher = more trustworthy history. Tunable."""
+    trend clarity (10). Higher = more trustworthy history. Tunable.
+
+    Args:
+        data_days: Number of days with a historical observation.
+        missing_ratio: Fraction of days missing in the series.
+        volatility: Standard deviation of daily relative price changes.
+        outlier_ratio: Fraction of observations outside the calculated bounds.
+        trend_strength: R-squared of the linear price trend.
+    """
     coverage = min(data_days, 365) / 365.0 * (1.0 - missing_ratio) * 40.0
     stability = max(0.0, 1.0 - (volatility or 0.0) / 0.30) * 30.0
     cleanliness = max(0.0, 1.0 - (outlier_ratio or 0.0)) * 20.0
@@ -47,14 +63,25 @@ def _reliability_score(data_days, missing_ratio, volatility, outlier_ratio, tren
     return float(max(0.0, min(100.0, coverage + stability + cleanliness + clarity)))
 
 
-def _finite(value, default=0.0):
-    """Coerce NaN/inf (which Postgres JSON rejects) to a finite default."""
+def _finite(value: float, default: float = 0.0) -> float:
+    """Coerce NaN/inf (which Postgres JSON rejects) to a finite default.
+
+    Args:
+        value: Statistic that can be NaN or infinite.
+        default: Value substituted for a non-finite statistic.
+    """
     value = float(value)
     return value if np.isfinite(value) else default
 
 
-def _data_summary(dates, prices, volumes):
-    """Compute the data_summary metrics from one item's daily price/volume history."""
+def _data_summary(dates: list[date], prices: NDArray[np.float64], volumes: NDArray[np.float64]) -> dict[str, int | float | str]:
+    """Compute the data_summary metrics from one item's daily price/volume history.
+
+    Args:
+        dates: Chronologically ordered market dates.
+        prices: Price observations paired with the dates.
+        volumes: Traded volumes paired with the dates.
+    """
     data_days = len(prices)
     span_days = (dates[-1] - dates[0]).days + 1
     missing_ratio = float(max(0.0, (span_days - data_days) / span_days)) if span_days else 0.0
@@ -91,8 +118,12 @@ def _data_summary(dates, prices, volumes):
     }
 
 
-def _derive_params(summary):
-    """Map a data_summary into (prophet_params, runtime_config)."""
+def _derive_params(summary: dict[str, int | float | str]) -> tuple[dict[str, int | float | bool | str], dict[str, bool | int]]:
+    """Map a data_summary into (prophet_params, runtime_config).
+
+    Args:
+        summary: Diagnostics for the observed price and volume history.
+    """
     data_days = summary['data_days']
     volatility = summary['volatility']
     range_ratio = summary['price_range_ratio']
@@ -125,9 +156,55 @@ def _derive_params(summary):
     return prophet_params, runtime_config
 
 
-def compute_prophet_params(region_id=FORGE_REGION_ID, limit=None, session=None, logger=logger):
+def _item_parameters(type_id: int, region_id: int, session: Session) -> dict[str, JSONValue]:
+    """Derive Prophet fit settings from the valid prices of a single item.
+
+    Args:
+        type_id: Catalog type whose history is analyzed.
+        region_id: Market supplying the history.
+        session: Session used to read history.
+
+    Returns:
+        Fit settings and diagnostics, or an insufficient-data marker.
+    """
+    rows = (
+        session.query(MarketHistory.date, MarketHistory.average, MarketHistory.volume)
+        .filter_by(region_id=region_id, type_id=type_id)
+        .order_by(MarketHistory.date.asc()).all()
+    )
+    valid = [row for row in rows if row.average is not None and row.average > 0]
+    computed_at = datetime.now(UTC).isoformat()
+    if len(valid) < MIN_DAYS:
+        return {'status': 'insufficient_data', 'computed_at': computed_at, 'data_days': len(valid)}
+
+    dates = [row.date for row in valid]
+    prices = np.array([float(row.average) for row in valid], dtype='float64')
+    volumes = np.array([float(row.volume or 0) for row in valid], dtype='float64')
+    summary = _data_summary(dates, prices, volumes)
+    prophet_params, runtime_config = _derive_params(summary)
+    return {
+        'status': 'ok',
+        'computed_at': computed_at,
+        'data_summary': summary,
+        'prophet_params': prophet_params,
+        'runtime_config': runtime_config,
+    }
+
+
+def compute_prophet_params(region_id: int = FORGE_REGION_ID, limit: int | None = None, session: Session | None = None, logger: logging.Logger = logger) -> dict[str, int]:
     """Compute prophet_parameters for every eve_item with Forge market history.
-    Returns a status→count dict."""
+    Returns a status→count dict.
+
+    Args:
+        region_id: Region supplying the training observations.
+        limit: Maximum number of items to process, if set.
+        session: Database session to use instead of the default Flask session.
+        logger: Logger for progress and fit failures, if supplied.
+
+    Returns:
+        Counts by fit-readiness status.
+    """
+    session = session or db.session
     existing_ids = {i for (i,) in session.query(EveItem.id)}
     type_ids = [t for (t,) in session.query(MarketHistory.type_id)
                 .filter(MarketHistory.region_id == region_id).distinct()
@@ -140,27 +217,9 @@ def compute_prophet_params(region_id=FORGE_REGION_ID, limit=None, session=None, 
     counts = {}
     batch = []
     for done, type_id in enumerate(type_ids, 1):
-        rows = (session.query(MarketHistory.date, MarketHistory.average, MarketHistory.volume)
-                .filter_by(region_id=region_id, type_id=type_id)
-                .order_by(MarketHistory.date.asc()).all())
-        rows = [r for r in rows if r.average is not None and r.average > 0]
-        computed_at = datetime.now(UTC).isoformat()
-
-        if len(rows) < MIN_DAYS:
-            payload = {'status': 'insufficient_data', 'computed_at': computed_at,
-                       'data_days': len(rows)}
-            counts['insufficient_data'] = counts.get('insufficient_data', 0) + 1
-        else:
-            dates = [r.date for r in rows]
-            prices = np.array([float(r.average) for r in rows], dtype='float64')
-            volumes = np.array([float(r.volume or 0) for r in rows], dtype='float64')
-            summary = _data_summary(dates, prices, volumes)
-            prophet_params, runtime_config = _derive_params(summary)
-            payload = {'status': 'ok', 'computed_at': computed_at,
-                       'data_summary': summary, 'prophet_params': prophet_params,
-                       'runtime_config': runtime_config}
-            counts['ok'] = counts.get('ok', 0) + 1
-
+        payload = _item_parameters(type_id, region_id, session)
+        status = str(payload['status'])
+        counts[status] = counts.get(status, 0) + 1
         batch.append({'id': type_id, 'prophet_parameters': payload})
         if len(batch) >= BATCH_SIZE:
             session.bulk_update_mappings(EveItem, batch)
@@ -176,7 +235,8 @@ def compute_prophet_params(region_id=FORGE_REGION_ID, limit=None, session=None, 
     return counts
 
 
-def main():
+def main() -> None:
+    """Precompute per-item model parameters with the CLI selection."""
     parser = argparse.ArgumentParser(
         description='Precompute per-item Prophet parameters into eve_items.prophet_parameters.')
     parser.add_argument('-r', '--region', type=int, default=FORGE_REGION_ID,

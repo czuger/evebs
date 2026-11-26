@@ -1,25 +1,28 @@
-from evebs.models import eve_items_users
+from flask_sqlalchemy import SQLAlchemy
+from playwright.sync_api import Page
+
+from evebs.models import EveItem, MarketGroup, User, eve_items_users
 
 
-def test_list_items_shows_root_groups(page, live_server_url, root_group):
+def test_list_items_shows_root_groups(page: Page, live_server_url: str, root_group: MarketGroup) -> None:
     """Market groups render on /list_items without authentication."""
     page.goto(live_server_url + '/list_items')
     assert page.locator('.list-group-item').count() > 0
     assert root_group.name in page.content()
 
 
-def test_list_items_shows_items_in_leaf_group(page, live_server_url, leaf_group, eve_item):
+def test_list_items_shows_items_in_leaf_group(page: Page, live_server_url: str, leaf_group: MarketGroup, eve_item: EveItem) -> None:
     """Navigating into a leaf group shows item rows with checkboxes."""
     page.goto(live_server_url + f'/list_items?group_id={leaf_group.id}')
     assert page.locator('.item_checkbox').count() > 0
     assert eve_item.name in page.content()
 
 
-def test_select_all_checks_all_items(auth_page, live_server_url, leaf_group, eve_item):
+def test_select_all_checks_all_items(auth_page: Page, live_server_url: str, leaf_group: MarketGroup, eve_item: EveItem) -> None:
     """Select all button checks every checkbox and updates the badge count."""
     auth_page.goto(live_server_url + f'/list_items?group_id={leaf_group.id}')
 
-    btn = auth_page.get_by_role('button', name='Select all')
+    btn = auth_page.get_by_role('button', name='Tout sélectionner')
     badge = auth_page.locator('#selected_count')
     checkboxes = auth_page.locator('.item_checkbox')
     total = checkboxes.count()
@@ -30,28 +33,29 @@ def test_select_all_checks_all_items(auth_page, live_server_url, leaf_group, eve
         'document.querySelectorAll(".item_checkbox:not(:checked)").length === 0'
     )
     assert auth_page.locator('.item_checkbox:checked').count() == total
-    assert str(total) + ' selected' in badge.text_content()
-    assert btn.text_content().strip() == 'Deselect all'
+    suffix = 'sélectionnés' if total > 1 else 'sélectionné'
+    assert badge.text_content() == f'{total} {suffix}'
+    assert auth_page.get_by_role('button', name='Tout désélectionner').is_visible()
 
 
-def test_deselect_all_unchecks_all_items(auth_page, live_server_url, leaf_group, eve_item):
+def test_deselect_all_unchecks_all_items(auth_page: Page, live_server_url: str, leaf_group: MarketGroup, eve_item: EveItem) -> None:
     """Clicking the button twice selects then deselects all items."""
     auth_page.goto(live_server_url + f'/list_items?group_id={leaf_group.id}')
 
-    btn = auth_page.get_by_role('button', name='Select all')
+    btn = auth_page.get_by_role('button', name='Tout sélectionner')
     btn.click()
     auth_page.wait_for_function(
         'document.querySelectorAll(".item_checkbox:not(:checked)").length === 0'
     )
 
-    btn.click()
+    auth_page.get_by_role('button', name='Tout désélectionner').click()
     auth_page.wait_for_function(
         'document.querySelectorAll(".item_checkbox:checked").length === 0'
     )
-    assert '0 selected' in auth_page.locator('#selected_count').text_content()
+    assert '0 sélectionné' in auth_page.locator('#selected_count').text_content()
 
 
-def test_select_group_selects_all_sub_items(auth_page, live_server_url, root_group, leaf_group, eve_item, db, user):
+def test_select_group_selects_all_sub_items(auth_page: Page, live_server_url: str, root_group: MarketGroup, leaf_group: MarketGroup, eve_item: EveItem, db: SQLAlchemy, user: User) -> None:
     """Select-all-in-sub-groups button selects every item recursively and turns green."""
     auth_page.goto(live_server_url + f'/list_items?group_id={root_group.id}')
 
@@ -61,7 +65,7 @@ def test_select_group_selects_all_sub_items(auth_page, live_server_url, root_gro
     auth_page.wait_for_function(
         'document.getElementById("select_group_btn").classList.contains("btn-success")'
     )
-    assert 'All items selected' in btn.text_content()
+    assert 'Tous les objets sélectionnés' in btn.text_content()
     assert '1' in btn.text_content()
 
     db.session.expire_all()
@@ -74,7 +78,7 @@ def test_select_group_selects_all_sub_items(auth_page, live_server_url, root_gro
     assert count == 1
 
 
-def test_deselect_group_removes_all_sub_items(auth_page, live_server_url, root_group, leaf_group, eve_item, db, user):
+def test_deselect_group_removes_all_sub_items(auth_page: Page, live_server_url: str, root_group: MarketGroup, leaf_group: MarketGroup, eve_item: EveItem, db: SQLAlchemy, user: User) -> None:
     """Unselect-all-in-sub-groups button removes every item from the watch list."""
     auth_page.goto(live_server_url + f'/list_items?group_id={root_group.id}')
 
@@ -90,7 +94,7 @@ def test_deselect_group_removes_all_sub_items(auth_page, live_server_url, root_g
     auth_page.wait_for_function(
         'document.getElementById("deselect_group_btn").classList.contains("btn-success")'
     )
-    assert 'All items unselected' in deselect_btn.text_content()
+    assert 'Tous les objets désélectionnés' in deselect_btn.text_content()
     assert '1' in deselect_btn.text_content()
 
     db.session.expire_all()

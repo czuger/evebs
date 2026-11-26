@@ -7,9 +7,8 @@ Create Date: 2026-06-18 11:30:25.381902
 """
 from typing import Sequence, Union
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision: str = '13cf4362e8a8'
 down_revision: Union[str, None] = 'd41072d5a207'
@@ -17,7 +16,8 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
-def _price_vol_cols():
+def _price_vol_cols() -> list[sa.Column[float]]:
+    """Define the price and volume forecasts and confidence bounds."""
     return [
         sa.Column('avg_predicted', sa.Float(), nullable=False),
         sa.Column('avg_lower', sa.Float(), nullable=False),
@@ -36,6 +36,7 @@ def _price_vol_cols():
 
 def upgrade() -> None:
     # Existing forecast data is disposable (recomputed) — drop and recreate.
+    """Rebuild market_prophet_forecasts no-nulls spreads errors."""
     op.drop_table('market_prophet_forecasts')
     op.create_table(
         'market_prophet_forecasts',
@@ -69,6 +70,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    """Restore the table and view definitions expected by the previous revision."""
     op.drop_table('market_prophet_forecast_errors')
     op.drop_table('market_prophet_forecasts')
     # Recreate the prior (nullable-vol, status) schema (best-effort; data is disposable).

@@ -1,8 +1,8 @@
 {% extends 'base.html' %}
 {% macro conf_badge(c) -%}
-  {%- if c == 'high' %}<span class="badge bg-success">high</span>
-  {%- elif c == 'medium' %}<span class="badge bg-warning text-dark">medium</span>
-  {%- else %}<span class="badge bg-secondary">low</span>{% endif -%}
+  {%- if c == 'high' %}<span class="badge bg-success">élevée</span>
+  {%- elif c == 'medium' %}<span class="badge bg-warning text-dark">moyenne</span>
+  {%- else %}<span class="badge bg-secondary">faible</span>{% endif -%}
 {%- endmacro %}
 {% macro window_card(label, conf, r2, n) -%}
   <div class="card h-100"><div class="card-body py-2">
@@ -15,11 +15,11 @@
 {% macro window_cards(m) -%}
   <div class="row g-2 mb-3">
     {% if m %}
-    <div class="col-6">{{ window_card('7-day window', m.confidence_7d, m.r2_7d, m.n_7d) }}</div>
-    <div class="col-6">{{ window_card('30-day window', m.confidence_30d, m.r2_30d, m.n_30d) }}</div>
+    <div class="col-6">{{ window_card('Période de 7 jours', m.confidence_7d, m.r2_7d, m.n_7d) }}</div>
+    <div class="col-6">{{ window_card('Période de 30 jours', m.confidence_30d, m.r2_30d, m.n_30d) }}</div>
     {% else %}
     <div class="col-12"><div class="card"><div class="card-body py-2">
-      <span class="badge bg-secondary">no data</span>
+      <span class="badge bg-secondary">aucune donnée</span>
     </div></div></div>
     {% endif %}
   </div>
@@ -27,10 +27,10 @@
 {% block content %}
 
 <div class="d-flex align-items-center gap-3 my-4">
-  <img src="https://imageserver.eveonline.com/Type/{{ item.id }}_64.png" alt="{{ item.name }}" class="rounded">
+  <img src="https://imageserver.eveonline.com/Type/{{ item.id }}_64.png" alt="{{ item.display_name }}" class="rounded">
   <div>
-    <h1 class="mb-0"><a href="{{ url_for('items.show', slug=item.slug or item.id) }}" class="text-decoration-none">{{ item.name }}</a> — Forecast</h1>
-    <p class="text-muted small mb-0 mt-1">Linear regression over Jita completed sales (volume-weighted price &amp; daily volume), trained over a 7-day and a 30-day window.</p>
+    <h1 class="mb-0"><a href="{{ url_for('items.show', slug=item.slug or item.id) }}" class="text-decoration-none">{{ item.display_name }}</a> — Prévision</h1>
+    <p class="text-muted small mb-0 mt-1">Régression linéaire sur les ventes de Jita, à partir des prix pondérés par le volume et du volume quotidien sur 7 et 30 jours.</p>
   </div>
 </div>
 
@@ -40,12 +40,12 @@
     {{ window_cards(price_metrics) }}
     {% if price_series %}
     <div class="card mb-3">
-      <div class="card-header fw-semibold">Price forecast (next 3 days)</div>
+      <div class="card-header fw-semibold">Prévision de prix (3 prochains jours)</div>
       <div class="card-body"><div style="height:260px"><canvas id="priceChart"></canvas></div></div>
     </div>
     <div class="table-responsive">
       <table class="table table-sm table-hover">
-        <thead><tr><th>Date</th><th class="text-end">7d win</th><th class="text-end">30d win</th><th class="text-end">|Spread|</th></tr></thead>
+        <thead><tr><th>Date</th><th class="text-end">Période de 7 j</th><th class="text-end">Période de 30 j</th><th class="text-end">|Écart|</th></tr></thead>
         <tbody>
           {% for r in price_rows %}
           <tr><td>{{ r.forecast_date }}</td>
@@ -56,19 +56,19 @@
         </tbody>
       </table>
     </div>
-    {% else %}<p class="text-muted">No price forecast available.</p>{% endif %}
+    {% else %}<p class="text-muted">Aucune prévision de prix disponible.</p>{% endif %}
   </div>
 
   <div class="col-lg-6">
     {{ window_cards(vol_metrics) }}
     {% if vol_series %}
     <div class="card mb-3">
-      <div class="card-header fw-semibold">Volume forecast (next 3 days)</div>
+      <div class="card-header fw-semibold">Prévision de volume (3 prochains jours)</div>
       <div class="card-body"><div style="height:260px"><canvas id="volChart"></canvas></div></div>
     </div>
     <div class="table-responsive">
       <table class="table table-sm table-hover">
-        <thead><tr><th>Date</th><th class="text-end">7d win</th><th class="text-end">30d win</th><th class="text-end">|Spread|</th></tr></thead>
+        <thead><tr><th>Date</th><th class="text-end">Période de 7 j</th><th class="text-end">Période de 30 j</th><th class="text-end">|Écart|</th></tr></thead>
         <tbody>
           {% for r in vol_rows %}
           <tr><td>{{ r.forecast_date }}</td>
@@ -79,28 +79,28 @@
         </tbody>
       </table>
     </div>
-    {% else %}<p class="text-muted">No volume forecast available.</p>{% endif %}
+    {% else %}<p class="text-muted">Aucune prévision de volume disponible.</p>{% endif %}
   </div>
 
 </div>
 
-<h2 class="h5 mt-5 mb-3">Collected Jita sales (last 30 days)</h2>
+<h2 class="h5 mt-5 mb-3">Ventes observées à Jita (30 derniers jours)</h2>
 <div class="row g-4">
   <div class="col-lg-6">
     {% if hist_price_series %}
     <div class="card">
-      <div class="card-header fw-semibold">Collected price (daily, volume-weighted &amp; raw)</div>
+      <div class="card-header fw-semibold">Prix observés (quotidiens, pondérés par le volume et bruts)</div>
       <div class="card-body"><div style="height:260px"><canvas id="histPriceChart"></canvas></div></div>
     </div>
-    {% else %}<p class="text-muted">No collected price data.</p>{% endif %}
+    {% else %}<p class="text-muted">Aucun prix observé.</p>{% endif %}
   </div>
   <div class="col-lg-6">
     {% if hist_vol_series %}
     <div class="card">
-      <div class="card-header fw-semibold">Collected volume (daily total)</div>
+      <div class="card-header fw-semibold">Volumes observés (total quotidien)</div>
       <div class="card-body"><div style="height:260px"><canvas id="histVolChart"></canvas></div></div>
     </div>
-    {% else %}<p class="text-muted">No collected volume data.</p>{% endif %}
+    {% else %}<p class="text-muted">Aucun volume observé.</p>{% endif %}
   </div>
 </div>
 {% endblock %}
@@ -116,8 +116,8 @@
   const dualData = (series) => ({
     labels: series.map(d => d.date),
     datasets: [
-      { label: '7-day window',  data: series.map(d => d.w7),  borderColor: '#0d6efd', borderWidth: 1.5, pointRadius: 0, tension: 0.1 },
-      { label: '30-day window', data: series.map(d => d.w30), borderColor: '#fd7e14', borderWidth: 1.5, pointRadius: 0, tension: 0.1, borderDash: [5, 4] },
+      { label: 'Période de 7 jours',  data: series.map(d => d.w7),  borderColor: '#0d6efd', borderWidth: 1.5, pointRadius: 0, tension: 0.1 },
+      { label: 'Période de 30 jours', data: series.map(d => d.w30), borderColor: '#fd7e14', borderWidth: 1.5, pointRadius: 0, tension: 0.1, borderDash: [5, 4] },
     ],
   });
   const singleData = (series, label, color) => ({
@@ -127,7 +127,7 @@
   });
   const P = {{ price_series | tojson }};
   if (P.length) new Chart(document.getElementById('priceChart'), {
-    type: 'line', data: dualData(P), options: opts('Price (ISK)'),
+    type: 'line', data: dualData(P), options: opts('Prix (ISK)'),
   });
   const V = {{ vol_series | tojson }};
   if (V.length) new Chart(document.getElementById('volChart'), {
@@ -137,14 +137,14 @@
   if (HP.length) new Chart(document.getElementById('histPriceChart'), {
     type: 'line',
     data: { labels: HP.map(d => d.date), datasets: [
-      { label: 'Volume-weighted', data: HP.map(d => d.v),   borderColor: '#6c757d', borderWidth: 1.5, pointRadius: 0, tension: 0.1, borderDash: [2, 3] },
-      { label: 'Raw (unweighted)', data: HP.map(d => d.raw), borderColor: '#0d6efd', backgroundColor: '#0d6efd22', borderWidth: 1.5, pointRadius: 0, tension: 0.1, fill: true },
+      { label: 'Pondéré par le volume', data: HP.map(d => d.v),   borderColor: '#6c757d', borderWidth: 1.5, pointRadius: 0, tension: 0.1, borderDash: [2, 3] },
+      { label: 'Prix brut (non pondéré)', data: HP.map(d => d.raw), borderColor: '#0d6efd', backgroundColor: '#0d6efd22', borderWidth: 1.5, pointRadius: 0, tension: 0.1, fill: true },
     ] },
-    options: opts('Price (ISK)', 10),
+    options: opts('Prix (ISK)', 10),
   });
   const HV = {{ hist_vol_series | tojson }};
   if (HV.length) new Chart(document.getElementById('histVolChart'), {
-    type: 'line', data: singleData(HV, 'Collected volume', '#198754'), options: opts('Volume', 10),
+    type: 'line', data: singleData(HV, 'Volume observé', '#198754'), options: opts('Volume', 10),
   });
 </script>
 {% endif %}{% endblock %}

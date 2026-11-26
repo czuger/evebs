@@ -7,9 +7,8 @@ Create Date: 2026-06-11 21:51:10.256826
 """
 from typing import Sequence, Union
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision: str = '4f8a1166d8d9'
 down_revision: Union[str, None] = 'db059b60f0e1'
@@ -46,9 +45,11 @@ JOIN eve_items ei     ON ei.id = f.id
 
 
 def upgrade() -> None:
+    """Add jita_price_spreads view."""
     op.execute(sa.text("DROP VIEW IF EXISTS jita_price_spreads"))
     op.execute(sa.text(_VIEW_SQL))
 
 
 def downgrade() -> None:
+    """Restore the table and view definitions expected by the previous revision."""
     op.execute(sa.text("DROP VIEW IF EXISTS jita_price_spreads"))

@@ -17,6 +17,9 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from collections.abc import Callable
+from typing import TypeVar
+
 import redis as redis_lib
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
@@ -42,7 +45,19 @@ RUN_COUNT_KEY = 'refresh_market_data:run_count'
 LOCK_TTL = 60 * 60                # > worst-case run; auto-frees the lock if a run crashes
 
 
-def _step(label, fn):
+T = TypeVar("T")
+
+
+def _step(label: str, fn: Callable[[], T]) -> tuple[T, float]:
+    """Run one refresh step and record its elapsed time.
+
+    Args:
+        label: Name shown in the progress log.
+        fn: Refresh operation to time.
+
+    Returns:
+        The callback result and its elapsed time in seconds.
+    """
     t = time.perf_counter()
     result = fn()
     elapsed = time.perf_counter() - t
@@ -50,7 +65,13 @@ def _step(label, fn):
     return result, elapsed
 
 
-def _run(session, region_scope):
+def _run(session: Session, region_scope: str) -> None:
+    """Refresh market orders and rebuild the derived Jita and blueprint tables.
+
+    Args:
+        session: Database session used by the current job.
+        region_scope: Region selection passed to the order download.
+    """
     logger.info('=== Market refresh — regions=%s ===', region_scope)
     t_start = time.perf_counter()
 
@@ -83,7 +104,8 @@ def _run(session, region_scope):
     logger.info('  Total time: %.1fs', elapsed)
 
 
-def main():
+def main() -> None:
+    """Run one refresh under the Redis lock and rotate the region scope."""
     r = redis_lib.from_url(Config.REDIS_URL)
     lock = r.lock(LOCK_KEY, timeout=LOCK_TTL, blocking=False)
     if not lock.acquire():
@@ -98,9 +120,8 @@ def main():
     finally:
         try:
             lock.release()
-        except redis_lib.exceptions.LockError:
-            # Lock TTL expired mid-run (run took longer than LOCK_TTL); nothing to release.
-            pass
+        except redis_lib.exceptions.LockNotOwnedError:
+            logger.warning('The market refresh outlasted its Redis lock.')
 
 
 if __name__ == '__main__':

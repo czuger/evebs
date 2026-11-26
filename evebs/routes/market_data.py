@@ -1,14 +1,23 @@
-from flask import Blueprint as FlaskBlueprint, render_template, abort
+from flask import Blueprint as FlaskBlueprint
+from flask import abort, render_template
 
 from evebs.extensions import db
-from evebs.models import EveItem, UniverseSystem, UniverseStation, PublicTradeOrder
+from evebs.models import EveItem, PublicTradeOrder, UniverseStation, UniverseSystem
 
 bp = FlaskBlueprint('market_data', __name__)
 
 
-def _item_market(item_id, system_id=None):
+def _item_market(item_id: int, system_id: int | None=None) -> tuple[EveItem, list[PublicTradeOrder], list[PublicTradeOrder], dict[int, str], dict[int, str]]:
     """Top 10 sell + top 10 buy public orders for an item, optionally restricted to one
-    system. Returns (item, sell_orders, buy_orders, station_map, system_map)."""
+    system. Returns (item, sell_orders, buy_orders, station_map, system_map).
+
+    Args:
+        item_id: Catalog item type ID.
+        system_id: Trade system to restrict the orders to, if provided.
+
+    Returns:
+        The item, sell and buy orders, and name lookups by location ID.
+    """
     item = EveItem.query.get_or_404(item_id)
     q = PublicTradeOrder.query.filter_by(eve_item_id=item.id)
     if system_id is not None:
@@ -34,7 +43,12 @@ def _item_market(item_id, system_id=None):
 
 
 @bp.route('/market_data/<int:item_id>/market_overview/')
-def market_overview(item_id):
+def market_overview(item_id: int) -> str:
+    """Show an item's best market orders across all regions.
+
+    Args:
+        item_id: Catalog item type ID.
+    """
     item, sell_orders, buy_orders, station_map, system_map = _item_market(item_id)
     return render_template('market_data/market_overview.html',
                            item=item,
@@ -43,11 +57,17 @@ def market_overview(item_id):
                            station_map=station_map,
                            system_map=system_map,
                            show_system=True,
-                           title=f'Market overview for {item.name}')
+                           title=f'Aperçu du marché pour {item.display_name}')
 
 
 @bp.route('/market_data/<int:item_id>/trade_hub_detail/<int:trade_hub_id>')
-def trade_hub_detail(item_id, trade_hub_id):
+def trade_hub_detail(item_id: int, trade_hub_id: int) -> str:
+    """Show buy and sell orders for an item in the requested system.
+
+    Args:
+        item_id: Catalog item type ID.
+        trade_hub_id: Selected trade hub system ID from the URL.
+    """
     item, sell_orders, buy_orders, station_map, system_map = _item_market(item_id, system_id=trade_hub_id)
     trade_hub = db.session.get(UniverseSystem, trade_hub_id)
     if trade_hub is None:
@@ -60,4 +80,4 @@ def trade_hub_detail(item_id, trade_hub_id):
                            station_map=station_map,
                            system_map=system_map,
                            show_system=False,
-                           title=f'{item.name} orders at {trade_hub.name}')
+                           title=f'Ordres de {item.display_name} à {trade_hub.name}')

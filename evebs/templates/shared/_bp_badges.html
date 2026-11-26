@@ -3,7 +3,7 @@
   <input type="hidden" name="eve_item_id" value="{{ item_id }}">
   <input type="hidden" name="universe_system_id" value="{{ universe_system_id }}">
   <input type="hidden" name="runs_count" value="1">
-  <button type="submit" class="btn btn-link p-0 border-0 align-baseline" data-bs-toggle="tooltip" title="You own a blueprint for this item — click to add to production list"><img src="https://api.iconify.design/material-symbols:factory.svg" width="14" height="14" class="opacity-75"></button>
+  <button type="submit" class="btn btn-link p-0 border-0 align-baseline" data-bs-toggle="tooltip" title="Vous possédez un plan pour cet objet. Cliquez pour l’ajouter à la liste de production."><img src="https://api.iconify.design/material-symbols:factory.svg" width="14" height="14" class="opacity-75"></button>
 </form>
 {%- endif -%}
 {%- if item_id in potential_copy_ids -%}
@@ -11,7 +11,7 @@
   <input type="hidden" name="eve_item_id" value="{{ item_id }}">
   <input type="hidden" name="universe_system_id" value="{{ universe_system_id }}">
   <input type="hidden" name="runs_count" value="1">
-  <button type="submit" class="btn btn-link p-0 border-0 align-baseline" data-bs-toggle="tooltip" title="You have the BPO — click to add to copy list"><img src="https://api.iconify.design/solar:copy-bold.svg" width="14" height="14" class="opacity-75"></button>
+  <button type="submit" class="btn btn-link p-0 border-0 align-baseline" data-bs-toggle="tooltip" title="Vous possédez le plan original. Cliquez pour l’ajouter à la liste de copie."><img src="https://api.iconify.design/solar:copy-bold.svg" width="14" height="14" class="opacity-75"></button>
 </form>
 {%- endif -%}
 {%- if item_id in potential_invent_ids -%}
@@ -19,7 +19,7 @@
   <input type="hidden" name="eve_item_id" value="{{ item_id }}">
   <input type="hidden" name="universe_system_id" value="{{ universe_system_id }}">
   <input type="hidden" name="runs_count" value="1">
-  <button type="submit" class="btn btn-link p-0 border-0 align-baseline" data-bs-toggle="tooltip" title="You have a T1 BPC — click to add to invention list"><img src="https://api.iconify.design/material-symbols:science.svg" width="14" height="14" class="opacity-75"></button>
+  <button type="submit" class="btn btn-link p-0 border-0 align-baseline" data-bs-toggle="tooltip" title="Vous possédez une copie de plan T1. Cliquez pour l’ajouter à la liste d’invention."><img src="https://api.iconify.design/material-symbols:science.svg" width="14" height="14" class="opacity-75"></button>
 </form>
 {%- endif -%}
 {%- if item_id in potential_copy_invent_ids -%}
@@ -27,6 +27,6 @@
   <input type="hidden" name="eve_item_id" value="{{ item_id }}">
   <input type="hidden" name="universe_system_id" value="{{ universe_system_id }}">
   <input type="hidden" name="runs_count" value="1">
-  <button type="submit" class="btn btn-link p-0 border-0 align-baseline" data-bs-toggle="tooltip" title="You have the T1 BPO — click to add to copy list"><img src="https://api.iconify.design/material-symbols:science-off.svg" width="14" height="14" class="opacity-75"></button>
+  <button type="submit" class="btn btn-link p-0 border-0 align-baseline" data-bs-toggle="tooltip" title="Vous possédez le plan original T1. Cliquez pour l’ajouter à la liste de copie."><img src="https://api.iconify.design/material-symbols:science-off.svg" width="14" height="14" class="opacity-75"></button>
 </form>
 {%- endif -%}

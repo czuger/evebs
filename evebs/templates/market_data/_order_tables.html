@@ -7,7 +7,7 @@
   <div class="col-sm-4">
     <div class="card text-center">
       <div class="card-body py-2">
-        <div class="text-muted small">Best sell</div>
+        <div class="text-muted small">Meilleure vente</div>
         <div class="fw-semibold text-danger font-monospace">{{ best_sell | isk }}</div>
       </div>
     </div>
@@ -15,7 +15,7 @@
   <div class="col-sm-4">
     <div class="card text-center">
       <div class="card-body py-2">
-        <div class="text-muted small">Spread</div>
+        <div class="text-muted small">Écart</div>
         <div class="fw-semibold font-monospace">{{ spread | isk }}</div>
         <div class="text-muted small">{{ spread_pct | round(1) }} %</div>
       </div>
@@ -24,7 +24,7 @@
   <div class="col-sm-4">
     <div class="card text-center">
       <div class="card-body py-2">
-        <div class="text-muted small">Best buy</div>
+        <div class="text-muted small">Meilleur achat</div>
         <div class="fw-semibold text-success font-monospace">{{ best_buy | isk }}</div>
       </div>
     </div>
@@ -37,17 +37,17 @@
   <div class="col-12">
     <div class="card border-danger">
       <div class="card-header fw-semibold text-danger">
-        <i class="fas fa-arrow-up me-1"></i>Sell orders
+        <i class="fas fa-arrow-up me-1"></i>Ordres de vente
         <span class="badge bg-secondary ms-1">{{ sell_orders | length }}</span>
       </div>
       <div class="table-responsive">
         <table class="table table-sm table-hover mb-0">
           <thead class="table-light">
             <tr>
-              <th class="text-end">Price</th>
+              <th class="text-end">Prix</th>
               <th class="text-end">Volume</th>
-              {% if show_system %}<th>System</th>{% endif %}
-              <th>Location</th>
+              {% if show_system %}<th>Système</th>{% endif %}
+              <th>Emplacement</th>
             </tr>
           </thead>
           <tbody>
@@ -68,7 +68,7 @@
               </td>
             </tr>
             {% else %}
-            <tr><td colspan="{{ 4 if show_system else 3 }}" class="text-center text-muted py-3">No sell orders.</td></tr>
+            <tr><td colspan="{{ 4 if show_system else 3 }}" class="text-center text-muted py-3">Aucun ordre de vente.</td></tr>
             {% endfor %}
           </tbody>
         </table>
@@ -79,19 +79,19 @@
   <div class="col-12">
     <div class="card border-success">
       <div class="card-header fw-semibold text-success">
-        <i class="fas fa-arrow-down me-1"></i>Buy orders
+        <i class="fas fa-arrow-down me-1"></i>Ordres d’achat
         <span class="badge bg-secondary ms-1">{{ buy_orders | length }}</span>
       </div>
       <div class="table-responsive">
         <table class="table table-sm table-hover mb-0">
           <thead class="table-light">
             <tr>
-              <th class="text-end">Price</th>
+              <th class="text-end">Prix</th>
               <th class="text-end">Volume</th>
-              <th class="text-end">Min vol</th>
-              <th>Range</th>
-              {% if show_system %}<th>System</th>{% endif %}
-              <th>Location</th>
+              <th class="text-end">Vol. minimal</th>
+              <th>Portée</th>
+              {% if show_system %}<th>Système</th>{% endif %}
+              <th>Emplacement</th>
             </tr>
           </thead>
           <tbody>
@@ -101,7 +101,7 @@
               <td class="text-end font-monospace">{{ order.price | isk }}</td>
               <td class="text-end font-monospace">{{ order.volume_remain | vol }}</td>
               <td class="text-end font-monospace text-muted">{{ order.min_volume | vol }}</td>
-              <td><span class="badge bg-light text-dark border">{{ order.range }}</span></td>
+              <td><span class="badge bg-light text-dark border">{{ {'station': 'Station', 'solarsystem': 'Système', 'region': 'Région'}.get(order.range, order.range) }}</span></td>
               {% if show_system %}
               <td class="small">
                 {% set sys_name = system_map.get(order.universe_system_id) %}
@@ -114,7 +114,7 @@
               </td>
             </tr>
             {% else %}
-            <tr><td colspan="{{ 6 if show_system else 5 }}" class="text-center text-muted py-3">No buy orders.</td></tr>
+            <tr><td colspan="{{ 6 if show_system else 5 }}" class="text-center text-muted py-3">Aucun ordre d’achat.</td></tr>
             {% endfor %}
           </tbody>
         </table>

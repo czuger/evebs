@@ -1,11 +1,11 @@
 {%- if tendency == 'up' -%}
-<span class="text-success" data-bs-toggle="tooltip" title="Forecast &gt; +5% vs current price">&#9650;</span>
+<span class="text-success" data-bs-toggle="tooltip" title="Prévision supérieure de plus de 5 % au prix actuel">&#9650;</span>
 {%- elif tendency == 'slow_up' -%}
-<span class="text-success" data-bs-toggle="tooltip" title="Slow growth (+0.1% to +5%)">&#9651;</span>
+<span class="text-success" data-bs-toggle="tooltip" title="Hausse modérée (+0,1 % à +5 %)">&#9651;</span>
 {%- elif tendency == 'down' -%}
-<span class="text-danger" data-bs-toggle="tooltip" title="Forecast &lt; -5% vs current price">&#9660;</span>
+<span class="text-danger" data-bs-toggle="tooltip" title="Prévision inférieure de plus de 5 % au prix actuel">&#9660;</span>
 {%- elif tendency == 'slow_down' -%}
-<span class="text-danger" data-bs-toggle="tooltip" title="Slow decline (-5% to -0.1%)">&#9661;</span>
+<span class="text-danger" data-bs-toggle="tooltip" title="Baisse modérée (−5 % à −0,1 %)">&#9661;</span>
 {%- else -%}
-<span class="text-muted" data-bs-toggle="tooltip" title="Stable (within ±0.1%)">–</span>
+<span class="text-muted" data-bs-toggle="tooltip" title="Stable (entre −0,1 % et +0,1 %)">–</span>
 {%- endif -%}

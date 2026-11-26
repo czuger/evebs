@@ -7,9 +7,8 @@ Create Date: 2026-06-10 18:55:23.164830
 """
 from typing import Sequence, Union
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision: str = '58675a25791e'
 down_revision: Union[str, None] = '883b8b583df6'
@@ -43,8 +42,10 @@ LEFT JOIN market_groups mg ON mg.id = ei.market_group_id
 
 
 def upgrade() -> None:
+    """Add user_blueprint_extended view."""
     op.execute(sa.text(_VIEW_SQL))
 
 
 def downgrade() -> None:
+    """Restore the table and view definitions expected by the previous revision."""
     op.execute(sa.text("DROP VIEW IF EXISTS user_blueprint_extended"))

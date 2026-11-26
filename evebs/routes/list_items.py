@@ -1,5 +1,7 @@
-from flask import Blueprint as FlaskBlueprint, render_template, request, jsonify, abort
+from flask import Blueprint as FlaskBlueprint
+from flask import jsonify, render_template, request
 from flask_login import current_user, login_required
+from werkzeug.wrappers import Response
 
 from evebs.extensions import db
 from evebs.models import EveItem, MarketGroup, eve_items_users
@@ -7,7 +9,15 @@ from evebs.models import EveItem, MarketGroup, eve_items_users
 bp = FlaskBlueprint('list_items', __name__)
 
 
-def _collect_item_ids(group):
+def _collect_item_ids(group: MarketGroup) -> list[int]:
+    """Collect selectable item IDs from a group and its descendants.
+
+    Args:
+        group: Top-level group for the selected subtree.
+
+    Returns:
+        IDs of the items attached to leaf groups.
+    """
     if group.is_leaf():
         return [item.id for item in group.eve_items]
     result = []
@@ -17,7 +27,8 @@ def _collect_item_ids(group):
 
 
 @bp.route('/list_items')
-def show():
+def show() -> str:
+    """Show child groups or the selectable items in a leaf group."""
     group_id = request.args.get('group_id', type=int)
     user = current_user if current_user.is_authenticated else None
 
@@ -42,7 +53,7 @@ def show():
         items = None
 
     return render_template('list_items/show.html',
-                           title='Items list',
+                           title='Liste d’objets',
                            current_group=current_group,
                            groups=groups,
                            items=items,
@@ -52,7 +63,8 @@ def show():
 
 @bp.route('/list_items/selection_change', methods=['POST'])
 @login_required
-def selection_change():
+def selection_change() -> Response:
+    """Persist item selections submitted by the item browser."""
     item_ids = request.form.getlist('ids', type=int)
     check_state = request.form.get('check_state') == 'true'
     user_id = current_user.id
@@ -84,7 +96,8 @@ def selection_change():
 
 @bp.route('/list_items/select_group', methods=['POST'])
 @login_required
-def select_group():
+def select_group() -> Response:
+    """Apply one selection state to every item under a market group."""
     group_id = request.form.get('group_id', type=int)
     check_state = request.form.get('check_state', 'true') == 'true'
     group = MarketGroup.query.get_or_404(group_id)

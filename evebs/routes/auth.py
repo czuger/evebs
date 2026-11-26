@@ -5,9 +5,12 @@ from datetime import datetime, timedelta
 from urllib.parse import urlencode
 
 import requests
-from flask import Blueprint as FlaskBlueprint, abort, current_app, flash, redirect, request, session, url_for
+from flask import Blueprint as FlaskBlueprint
+from flask import abort, current_app, flash, redirect, request, session, url_for
 from flask_login import login_user, logout_user
+from werkzeug.wrappers import Response
 
+from esi.esi_client import JSONValue
 from evebs.extensions import db
 from evebs.models import MarketGroup, UniverseSystem, User
 
@@ -24,20 +27,30 @@ DEFAULT_SCOPES = ' '.join([
 ])
 
 
-def _basic_auth_header():
+def _basic_auth_header() -> str:
+    """Encode the configured OAuth client credentials for the token endpoint."""
     client_id  = current_app.config['ESI_CLIENT_ID']
     secret_key = current_app.config['ESI_SECRET_KEY']
     return 'Basic ' + base64.b64encode(f'{client_id}:{secret_key}'.encode()).decode()
 
 
-def _jwt_payload(token):
+def _jwt_payload(token: str) -> dict[str, JSONValue]:
+    """Decode the claims from the token returned by EVE SSO.
+
+    Args:
+        token: JWT access token returned by the EVE token endpoint.
+
+    Returns:
+        The token's JSON claims.
+    """
     part = token.split('.')[1]
     part += '=' * (-len(part) % 4)
     return json.loads(base64.urlsafe_b64decode(part))
 
 
 @bp.route('/auth/eve_online_sso', methods=['GET', 'POST'])
-def login():
+def login() -> Response:
+    """Start EVE SSO and remember the state used to validate the callback."""
     state  = secrets.token_hex(16)
     scopes = current_app.config.get('EVE_SSO_SCOPES', DEFAULT_SCOPES)
     params = {
@@ -52,16 +65,17 @@ def login():
 
 
 @bp.route('/auth/eve_online_sso/callback')
-def callback():
+def callback() -> Response:
+    """Validate the callback, persist the character, and sign the user in."""
     returned_state = request.args.get('state')
     expected_state = session.pop('oauth_state', None)
     if not returned_state or returned_state != expected_state:
-        flash('Authentication failed: invalid state.')
+        flash('La connexion a échoué. La session de connexion est invalide.')
         return redirect(url_for('main.index'))
 
     code = request.args.get('code')
     if not code:
-        flash('Authentication failed.')
+        flash('La connexion a échoué.')
         return redirect(url_for('main.index'))
 
     resp = requests.post(EVE_TOKEN_URL, data={
@@ -72,7 +86,7 @@ def callback():
         'Content-Type':  'application/x-www-form-urlencoded',
     })
     if not resp.ok:
-        flash('Token exchange failed.')
+        flash('Impossible de valider la connexion auprès d’EVE Online.')
         return redirect(url_for('main.index'))
 
     data          = resp.json()
@@ -102,7 +116,12 @@ def callback():
 
 
 @bp.route('/auth/test_login/<int:user_id>')
-def test_login(user_id):
+def test_login(user_id: int) -> Response:
+    """Sign in as a fixture character when the app is in test mode.
+
+    Args:
+        user_id: Database ID of the character.
+    """
     if not current_app.config.get('TESTING'):
         abort(404)
     user = db.session.get(User, user_id)
@@ -113,12 +132,18 @@ def test_login(user_id):
 
 
 @bp.route('/signout', methods=['GET', 'POST'])
-def signout():
+def signout() -> Response:
+    """Clear the login session and return to the home page."""
     logout_user()
     return redirect(url_for('main.index'))
 
 
-def _set_defaults(user):
+def _set_defaults(user: User) -> None:
+    """Initialize a new character's selected trade hubs and items.
+
+    Args:
+        user: Character whose preferences or credentials apply.
+    """
     if user.initialization_finalized:
         return
     for system_id in [30000142, 30002187]:
@@ -134,7 +159,12 @@ def _set_defaults(user):
     user.initialization_finalized = True
 
 
-def renew_token(user):
+def renew_token(user: User) -> None:
+    """Persist updated credentials when EVE SSO refreshes the access token.
+
+    Args:
+        user: Character whose preferences or credentials apply.
+    """
     resp = requests.post(EVE_TOKEN_URL, data={
         'grant_type':    'refresh_token',
         'refresh_token': user.renew_token,

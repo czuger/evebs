@@ -1,12 +1,12 @@
 {% extends 'base.html' %}
 {% block content %}
-<h2>Admin tools</h2>
+<h2>Outils d’administration</h2>
 <ul class="list-group mb-3">
-  <li class="list-group-item">Last hourly: {{ last_hourly.updated_at if last_hourly else 'Never' }}</li>
-  <li class="list-group-item">Last daily: {{ last_daily.updated_at if last_daily else 'Never' }}</li>
-  <li class="list-group-item">Last weekly: {{ last_weekly.updated_at if last_weekly else 'Never' }}</li>
+  <li class="list-group-item">Dernière tâche horaire : {{ last_hourly.updated_at if last_hourly else 'Never' }}</li>
+  <li class="list-group-item">Dernière tâche quotidienne : {{ last_daily.updated_at if last_daily else 'Never' }}</li>
+  <li class="list-group-item">Dernière tâche hebdomadaire : {{ last_weekly.updated_at if last_weekly else 'Never' }}</li>
 </ul>
 <div class="mt-3">
-  <a href="{{ url_for('admin.activity') }}" class="btn btn-secondary">Activity log</a>
+  <a href="{{ url_for('admin.activity') }}" class="btn btn-secondary">Journal d’activité</a>
 </div>
 {% endblock %}

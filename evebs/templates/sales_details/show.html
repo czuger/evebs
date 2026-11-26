@@ -2,10 +2,10 @@
 {% block content %}
 
 <div class="d-flex align-items-center gap-3 my-4">
-  <img src="https://imageserver.eveonline.com/Type/{{ item.id }}_64.png" alt="{{ item.name }}" class="rounded">
+  <img src="https://imageserver.eveonline.com/Type/{{ item.id }}_64.png" alt="{{ item.display_name }}" class="rounded">
   <div>
-    <h1 class="mb-0"><a href="{{ url_for('items.show', slug=item.slug or item.id) }}" class="text-decoration-none">{{ item.name }}</a> — Sales details</h1>
-    <p class="text-muted small mb-0 mt-1">{{ total }} recorded sale{{ 's' if total != 1 }} (sales_finals), most recent first.</p>
+    <h1 class="mb-0"><a href="{{ url_for('items.show', slug=item.slug or item.id) }}" class="text-decoration-none">{{ item.display_name }}</a> — Détail des ventes</h1>
+    <p class="text-muted small mb-0 mt-1">{{ total }} vente enregistrée{{ 's' if total != 1 }} de la plus récente à la plus ancienne.</p>
   </div>
 </div>
 
@@ -13,13 +13,13 @@
   <table class="table table-hover table-sm align-middle">
     <thead>
       <tr>
-        <th>Day</th>
-        <th>Trade hub</th>
-        <th class="text-end">Price</th>
+        <th>Jour</th>
+        <th>Place de marché</th>
+        <th class="text-end">Prix</th>
         <th class="text-end">Volume</th>
-        <th class="text-end">Order ID</th>
-        <th>Created at</th>
-        <th>Updated at</th>
+        <th class="text-end">Identifiant de l’ordre</th>
+        <th>Créé le</th>
+        <th>Mis à jour le</th>
       </tr>
     </thead>
     <tbody>
@@ -34,7 +34,7 @@
         <td class="text-nowrap small text-muted">{{ r.updated_at.strftime('%Y-%m-%d %H:%M') if r.updated_at else '—' }}</td>
       </tr>
     {% else %}
-      <tr><td colspan="7" class="text-center text-muted">No recorded sales for this item.</td></tr>
+      <tr><td colspan="7" class="text-center text-muted">Aucune vente enregistrée pour cet objet.</td></tr>
     {% endfor %}
     </tbody>
   </table>

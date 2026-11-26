@@ -1,86 +1,86 @@
 <nav class="navbar navbar-expand-lg navbar-light bg-light mb-3">
   <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#mainMenu"
-    aria-controls="mainMenu" aria-expanded="false" aria-label="Toggle navigation">
+    aria-controls="mainMenu" aria-expanded="false" aria-label="Afficher ou masquer la navigation">
     <span class="navbar-toggler-icon"></span>
   </button>
   <div class="collapse navbar-collapse" id="mainMenu">
     {% if current_user.is_authenticated %}
       <ul class="navbar-nav me-auto">
         <li class="nav-item">
-          <a class="nav-link{% if request.path == '/' %} active{% endif %}" href="{{ url_for('main.index') }}">Home</a>
+          <a class="nav-link{% if request.path == '/' %} active{% endif %}" href="{{ url_for('main.index') }}">Accueil</a>
         </li>
         <li class="nav-item dropdown">
-          <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">Items</a>
+          <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">Objets</a>
           <div class="dropdown-menu">
-            <a class="dropdown-item" href="{{ url_for('list_items.show') }}">Items</a>
-            <a class="dropdown-item" href="{{ url_for('items.search') }}">Search items</a>
-            <a class="dropdown-item" href="{{ url_for('items.last_viewed') }}">Last viewed</a>
+            <a class="dropdown-item" href="{{ url_for('list_items.show') }}">Objets</a>
+            <a class="dropdown-item" href="{{ url_for('items.search') }}">Rechercher des objets</a>
+            <a class="dropdown-item" href="{{ url_for('items.last_viewed') }}">Dernière consultation</a>
             <div class="dropdown-divider"></div>
-            <a class="dropdown-item" href="{{ url_for('eve_items_saved_lists.new') }}">Save current list</a>
-            <a class="dropdown-item" href="{{ url_for('eve_items_saved_lists.index') }}">Show my lists</a>
+            <a class="dropdown-item" href="{{ url_for('eve_items_saved_lists.new') }}">Enregistrer la liste actuelle</a>
+            <a class="dropdown-item" href="{{ url_for('eve_items_saved_lists.index') }}">Afficher mes listes</a>
             <div class="dropdown-divider"></div>
-            <a class="dropdown-item" href="{{ url_for('my_assets.show') }}">My assets</a>
+            <a class="dropdown-item" href="{{ url_for('my_assets.show') }}">Mes biens</a>
           </div>
         </li>
         <li class="nav-item dropdown">
-          <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">Industry</a>
+          <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">Industrie</a>
           <div class="dropdown-menu">
-            <a class="dropdown-item" href="{{ url_for('user_blueprints.show') }}">My blueprints</a>
-            <a class="dropdown-item" href="{{ url_for('industry_jobs.show') }}">My industry jobs</a>
+            <a class="dropdown-item" href="{{ url_for('user_blueprints.show') }}">Mes plans</a>
+            <a class="dropdown-item" href="{{ url_for('industry_jobs.show') }}">Mes tâches industrielles</a>
             <div class="dropdown-divider"></div>
-            <a class="dropdown-item" href="{{ url_for('production_lists.edit') }}">Production list</a>
-            <a class="dropdown-item" href="{{ url_for('reaction_lists.edit') }}">Reaction list</a>
-            <a class="dropdown-item" href="{{ url_for('invention_lists.edit') }}">Invention list</a>
-            <a class="dropdown-item" href="{{ url_for('copy_lists.edit') }}">Copy list</a>
+            <a class="dropdown-item" href="{{ url_for('production_lists.edit') }}">Liste de production</a>
+            <a class="dropdown-item" href="{{ url_for('reaction_lists.edit') }}">Liste de réactions</a>
+            <a class="dropdown-item" href="{{ url_for('invention_lists.edit') }}">Liste d’invention</a>
+            <a class="dropdown-item" href="{{ url_for('copy_lists.edit') }}">Liste de copie</a>
             <div class="dropdown-divider"></div>
-            <a class="dropdown-item" href="{{ url_for('components_to_buys.for_production') }}">Components to buy (production)</a>
-            <a class="dropdown-item" href="{{ url_for('components_to_buys.for_reaction') }}">Components to buy (reaction)</a>
+            <a class="dropdown-item" href="{{ url_for('components_to_buys.for_production') }}">Composants à acheter (production)</a>
+            <a class="dropdown-item" href="{{ url_for('components_to_buys.for_reaction') }}">Composants à acheter (réactions)</a>
           </div>
         </li>
         <li class="nav-item dropdown">
-          <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">Earnings</a>
+          <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">Revenus</a>
           <div class="dropdown-menu">
-            <a class="dropdown-item" href="{{ url_for('buy_orders.show') }}">Buy orders</a>
-            <a class="dropdown-item" href="{{ url_for('sell_orders.show') }}">Sell orders</a>
-            <a class="dropdown-item" href="{{ url_for('user_sales_orders.show') }}">My sale orders</a>
-            <a class="dropdown-item" href="{{ url_for('trade_routes.show') }}">Trade routes</a>
-            <a class="dropdown-item" href="{{ url_for('trade_routes.saved') }}">Trade buy list</a>
+            <a class="dropdown-item" href="{{ url_for('buy_orders.show') }}">Ordres d’achat</a>
+            <a class="dropdown-item" href="{{ url_for('sell_orders.show') }}">Ordres de vente</a>
+            <a class="dropdown-item" href="{{ url_for('user_sales_orders.show') }}">Mes ordres de vente</a>
+            <a class="dropdown-item" href="{{ url_for('trade_routes.show') }}">Routes commerciales</a>
+            <a class="dropdown-item" href="{{ url_for('trade_routes.saved') }}">Liste d’achats commerciaux</a>
             <div class="dropdown-divider"></div>
-<a class="dropdown-item" href="{{ url_for('jita_reactions.show') }}">Jita reactions</a>
-            <a class="dropdown-item" href="{{ url_for('jita_min_prices.show') }}">Jita min prices</a>
-            <a class="dropdown-item" href="{{ url_for('price_spreads.show') }}">Price spreads</a>
-            <a class="dropdown-item" href="{{ url_for('price_forecasts.index') }}">Price forecasts</a>
-            <a class="dropdown-item" href="{{ url_for('market_forecasts.index') }}">Market forecasts</a>
+<a class="dropdown-item" href="{{ url_for('jita_reactions.show') }}">Réactions à Jita</a>
+            <a class="dropdown-item" href="{{ url_for('jita_min_prices.show') }}">Prix de vente bas à Jita</a>
+            <a class="dropdown-item" href="{{ url_for('price_spreads.show') }}">Écarts de prix</a>
+            <a class="dropdown-item" href="{{ url_for('price_forecasts.index') }}">Prévisions de prix</a>
+            <a class="dropdown-item" href="{{ url_for('market_forecasts.index') }}">Prévisions de marché</a>
             <div class="dropdown-divider"></div>
-            <a class="dropdown-item" href="{{ url_for('user_industry_costs.show_manufacturing') }}">My industry costs</a>
+            <a class="dropdown-item" href="{{ url_for('user_industry_costs.show_manufacturing') }}">Mes coûts industriels</a>
           </div>
         </li>
         <li class="nav-item dropdown">
           <a class="nav-link dropdown-toggle{% if '/users' in request.path %} active{% endif %}"
-             href="#" role="button" data-bs-toggle="dropdown">User</a>
+             href="#" role="button" data-bs-toggle="dropdown">Utilisateur</a>
           <div class="dropdown-menu">
-            <a class="dropdown-item" href="{{ url_for('users.edit') }}">Settings</a>
-            <a class="dropdown-item" href="{{ url_for('users.trade_hubs') }}">Trade hubs</a>
-            <a class="dropdown-item" href="{{ url_for('users.industry_modifications') }}">Industry modifications</a>
-            <a class="dropdown-item" href="{{ url_for('users.reaction_modifications') }}">Reaction modifications</a>
-            <a class="dropdown-item" href="{{ url_for('users.sales_taxes') }}">Sales taxes</a>
+            <a class="dropdown-item" href="{{ url_for('users.edit') }}">Paramètres</a>
+            <a class="dropdown-item" href="{{ url_for('users.trade_hubs') }}">Places de marché</a>
+            <a class="dropdown-item" href="{{ url_for('users.industry_modifications') }}">Ajustements industriels</a>
+            <a class="dropdown-item" href="{{ url_for('users.reaction_modifications') }}">Ajustements des réactions</a>
+            <a class="dropdown-item" href="{{ url_for('users.sales_taxes') }}">Taxes de vente</a>
           </div>
         </li>
         <li class="nav-item">
-          <a class="nav-link" href="{{ url_for('auth.signout') }}">Sign out</a>
+          <a class="nav-link" href="{{ url_for('auth.signout') }}">Se déconnecter</a>
         </li>
       </ul>
-      <span class="navbar-text">Logged as {{ current_user.name }}</span>
+      <span class="navbar-text">Connexion : {{ current_user.name }}</span>
     {% else %}
       <ul class="navbar-nav me-auto">
-        <li class="nav-item"><a class="nav-link" href="{{ url_for('main.index') }}">Home</a></li>
-        <li class="nav-item"><a class="nav-link" href="{{ url_for('list_items.show') }}">Items</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('main.index') }}">Accueil</a></li>
+        <li class="nav-item"><a class="nav-link" href="{{ url_for('list_items.show') }}">Objets</a></li>
       </ul>
       <form action="{{ url_for('auth.login') }}" method="post" class="d-flex align-items-center gap-2">
         <input type="hidden" name="csrf_token" value="">
-        <button type="submit" class="btn btn-warning">Sign in with Eve Online</button>
+        <button type="submit" class="btn btn-warning">Se connecter avec EVE Online</button>
       </form>
-      <span class="navbar-text ms-2">Millions may be waiting for you ...</span>
+      <span class="navbar-text ms-2">Des millions d’ISK vous attendent peut-être…</span>
     {% endif %}
   </div>
 </nav>

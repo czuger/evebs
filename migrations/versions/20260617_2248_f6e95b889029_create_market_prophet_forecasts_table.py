@@ -7,9 +7,8 @@ Create Date: 2026-06-17 22:48:19.896738
 """
 from typing import Sequence, Union
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision: str = 'f6e95b889029'
 down_revision: Union[str, None] = '02c1fbcf1862'
@@ -18,6 +17,7 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
+    """Create market_prophet_forecasts table."""
     op.create_table(
         'market_prophet_forecasts',
         sa.Column('id', sa.BigInteger(), autoincrement=True, nullable=False),
@@ -43,4 +43,5 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    """Restore the table and view definitions expected by the previous revision."""
     op.drop_table('market_prophet_forecasts')

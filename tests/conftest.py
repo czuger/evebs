@@ -10,13 +10,19 @@ os.environ['EVEBS_TEST_DB'] = '1'
 _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, _PROJECT_ROOT)
 
+from collections.abc import Iterator
+
+from flask import Flask
+from flask.testing import FlaskClient
+from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import text
 
 from evebs import create_app
 from evebs.extensions import db as _db
+from evebs.models import User
 
 
-def truncate_all_tables(db):
+def truncate_all_tables(db: SQLAlchemy) -> None:
     """Truncate every real table. TRUNCATE … CASCADE on PostgreSQL, DELETE on SQLite."""
     tables = [t for t in db.metadata.sorted_tables if not t.info.get('is_view')]
     if not tables:
@@ -36,7 +42,8 @@ def truncate_all_tables(db):
 
 
 @pytest.fixture(scope='session')
-def app():
+def app() -> Iterator[Flask]:
+    """Provide one testing app and keep its context open for the session."""
     _app = create_app()
     _app.config['TESTING'] = True
     with _app.app_context():
@@ -44,14 +51,15 @@ def app():
 
 
 @pytest.fixture(autouse=True)
-def _truncate(app):
+def _truncate(app: Flask) -> Iterator[None]:
+    """Give each test an empty database."""
     with app.app_context():
         truncate_all_tables(_db)
     yield
 
 
 @pytest.fixture
-def db(app, _truncate):
+def db(app: Flask, _truncate: None) -> Iterator[SQLAlchemy]:
     """Open app context with a clean session for direct DB access."""
     with app.app_context():
         yield _db
@@ -59,13 +67,14 @@ def db(app, _truncate):
 
 
 @pytest.fixture
-def client(app):
+def client(app: Flask) -> FlaskClient:
+    """Provide the current app’s unsigned browser client."""
     return app.test_client()
 
 
 @pytest.fixture
-def user(db):
-    from evebs.models import User
+def user(db: SQLAlchemy) -> User:
+    """Persist a test character with valid EVE credentials."""
     u = User(
         uid='123456789',
         name='Test Pilot',
@@ -82,8 +91,8 @@ def user(db):
 
 
 @pytest.fixture
-def admin_user(db):
-    from evebs.models import User
+def admin_user(db: SQLAlchemy) -> User:
+    """Persist a test character with administrator privileges."""
     u = User(
         uid='987654321',
         name='Admin Pilot',
@@ -100,21 +109,22 @@ def admin_user(db):
     return u
 
 
-def _log_in(client, user_id):
+def _log_in(client: FlaskClient, user_id: int) -> None:
+    """Set the Flask-Login state used by authenticated test clients."""
     with client.session_transaction() as sess:
         sess['_user_id'] = str(user_id)
         sess['_fresh'] = True
 
 
 @pytest.fixture
-def auth_client(client, user):
+def auth_client(client: FlaskClient, user: User) -> tuple[FlaskClient, User]:
     """Test client logged in as a regular user. Returns (client, user)."""
     _log_in(client, user.id)
     return client, user
 
 
 @pytest.fixture
-def admin_client(client, admin_user):
+def admin_client(client: FlaskClient, admin_user: User) -> tuple[FlaskClient, User]:
     """Test client logged in as an admin. Returns (client, admin_user)."""
     _log_in(client, admin_user.id)
     return client, admin_user

@@ -7,10 +7,10 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from app import app
-from config import setup_logging
+from config import set_logger
 from esi.client import EsiClient
-from esi.errors import NotFound
+from esi.errors import EsiError, NotFound
+from evebs import create_db_app
 from evebs.extensions import db
 from evebs.models import UniverseStation
 
@@ -18,7 +18,12 @@ logger = logging.getLogger(__name__)
 
 
 class DownloadUniverseStations:
-    def download(self, empty_only=True):
+    def download(self, empty_only: bool = True) -> None:
+        """Fill station names and market details from ESI.
+
+        Args:
+            empty_only: Restrict the update to stations with missing names.
+        """
         query = UniverseStation.query
         if empty_only:
             query = query.filter(UniverseStation.name == '')
@@ -35,8 +40,8 @@ class DownloadUniverseStations:
                 logger.warning('Station %s not found in ESI', station.id)
                 errors += 1
                 continue
-            except Exception as e:
-                logger.warning('Failed to fetch station %s: %s', station.id, e)
+            except EsiError as error:
+                logger.warning('Failed to fetch station %s: %s', station.id, error)
                 errors += 1
                 continue
 
@@ -59,12 +64,17 @@ class DownloadUniverseStations:
         logger.info('Stations updated: %d, errors: %d', updated, errors)
 
 
-if __name__ == '__main__':
+def main() -> None:
+    """Run the station refresh against the configured database."""
     parser = argparse.ArgumentParser(description='Fetch station names from ESI.')
     parser.add_argument('-a', '--all', action='store_true',
                         help='Update all stations, not just those with empty names.')
     args = parser.parse_args()
 
-    setup_logging()
-    with app.app_context():
+    set_logger(__name__)
+    with create_db_app().app_context():
         DownloadUniverseStations().download(empty_only=not args.all)
+
+
+if __name__ == '__main__':
+    main()

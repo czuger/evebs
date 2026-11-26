@@ -2,23 +2,55 @@ import json
 import logging
 import logging.handlers
 import os
+from typing import NotRequired, TypedDict, cast
 
 from pythonjsonlogger import jsonlogger
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
-def _load_config():
-    env      = os.getenv('FLASK_ENV', 'development')
+class _EsiSettings(TypedDict):
+    client_id: str
+    secret_key: str
+
+
+class _DatabaseSettings(TypedDict, total=False):
+    host: str
+    user: str
+    password: str
+    port: int
+    name: str
+    admin_user: str
+    admin_password: str
+
+
+class _RuntimeConfig(TypedDict):
+    esi: _EsiSettings
+    redis_url: str
+    database: NotRequired[_DatabaseSettings]
+    secret_key: NotRequired[str]
+    server_name: NotRequired[str]
+    application_root: NotRequired[str]
+    preferred_url_scheme: NotRequired[str]
+    verbose_output: NotRequired[bool]
+
+
+def _load_config() -> _RuntimeConfig:
+    """Load the selected runtime configuration JSON.
+
+    Raises:
+        FileNotFoundError: The chosen configuration path does not exist.
+    """
+    env = os.getenv('FLASK_ENV', 'development')
     filename = 'production_config.json' if env == 'production' else 'dev_config.json'
-    path     = os.path.join(BASE_DIR, 'config', filename)
+    path = os.path.join(BASE_DIR, 'config', filename)
     if not os.path.exists(path):
         raise FileNotFoundError(
             f"config/{filename} not found. "
             f"Copy config/{filename}.example and fill in your credentials."
         )
     with open(path) as f:
-        return json.load(f)
+        return cast(_RuntimeConfig, json.load(f))
 
 
 _cfg = _load_config()
@@ -27,7 +59,8 @@ _cfg = _load_config()
 _test_mode = os.getenv('EVEBS_TEST_DB', '').lower() in ('1', 'true', 'yes')
 
 
-def _build_database_uri():
+def _build_database_uri() -> str:
+    """Resolve the app or dedicated test database from runtime settings."""
     db = _cfg.get('database', {})
     host = db.get('host')
     if host:
@@ -72,7 +105,13 @@ class Config:
     REDIS_URL = _cfg['redis_url']
 
 
-def _make_rotating_handler(log_dir, filename):
+def _make_rotating_handler(log_dir: str, filename: str) -> logging.handlers.TimedRotatingFileHandler:
+    """Create the daily JSON log handler used by web and background processes.
+
+    Args:
+        log_dir: Directory for the active log and rotated files.
+        filename: Base filename before rotation adds the date suffix.
+    """
     handler = logging.handlers.TimedRotatingFileHandler(
         filename=os.path.join(log_dir, filename),
         when='midnight',

@@ -1,12 +1,15 @@
-from flask import Blueprint as FlaskBlueprint, render_template, redirect, url_for
-from flask_login import login_required, current_user
+from flask import Blueprint as FlaskBlueprint
+from flask import redirect, render_template, url_for
+from flask_login import current_user, login_required
+from werkzeug.wrappers import Response
 
-from evebs.models import UserActivityLog, LastUpdate
+from evebs.models import LastUpdate, UserActivityLog
 
 bp = FlaskBlueprint('admin', __name__)
 
 
-def require_admin():
+def require_admin() -> Response | None:
+    """Redirect unauthorized characters away from administration."""
     if not current_user.is_authenticated or not current_user.admin:
         return redirect(url_for('admin.denied'))
     return None
@@ -14,7 +17,8 @@ def require_admin():
 
 @bp.route('/admin_tools')
 @login_required
-def show():
+def show() -> str | Response:
+    """Display the most recent maintenance activity for administrators."""
     guard = require_admin()
     if guard:
         return guard
@@ -22,7 +26,7 @@ def show():
     last_daily = LastUpdate.query.filter_by(update_type='daily').first()
     last_weekly = LastUpdate.query.filter_by(update_type='weekly').first()
     return render_template('admin/show.html',
-                           title='Admin tools',
+                           title='Outils d’administration',
                            last_hourly=last_hourly,
                            last_daily=last_daily,
                            last_weekly=last_weekly)
@@ -30,15 +34,17 @@ def show():
 
 @bp.route('/admin_tools/denied')
 @login_required
-def denied():
-    return render_template('admin/denied.html', title='Access denied')
+def denied() -> str:
+    """Render the administrator-only access notice."""
+    return render_template('admin/denied.html', title='Accès refusé')
 
 
 @bp.route('/admin_tools/activity')
 @login_required
-def activity():
+def activity() -> str | Response:
+    """Show the latest activity entries to an administrator."""
     guard = require_admin()
     if guard:
         return guard
     logs = UserActivityLog.query.order_by(UserActivityLog.created_at.desc()).limit(200).all()
-    return render_template('admin/activity.html', title='Activity log', logs=logs)
+    return render_template('admin/activity.html', title='Journal d’activité', logs=logs)

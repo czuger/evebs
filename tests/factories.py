@@ -2,13 +2,13 @@
 import json
 from datetime import date, datetime
 
+from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import text
 
 from evebs.models import (
     Blueprint,
     EveItem,
     EveItemsSavedList,
-    IndustryJob,
     JitaPriceForecast,
     MarketGroup,
     MarketHistory,
@@ -20,6 +20,7 @@ from evebs.models import (
     UniverseStation,
     UniverseStructure,
     UniverseSystem,
+    User,
     UserAsset,
     UserSaleOrder,
 )
@@ -27,14 +28,16 @@ from evebs.models import (
 JITA_SYSTEM_ID = 30000142
 
 
-def make_universe_region(db, region_id=10000002, name='The Forge'):
+def make_universe_region(db: SQLAlchemy, region_id: int=10000002, name: str='The Forge') -> UniverseRegion:
+    """Make universe region for the test fixture."""
     ur = UniverseRegion(id=region_id, name=name)
     db.session.add(ur)
     db.session.flush()
     return ur
 
 
-def make_universe_constellation(db, universe_region, constellation_id=20000020, name='Kimotoro'):
+def make_universe_constellation(db: SQLAlchemy, universe_region: UniverseRegion, constellation_id: int=20000020, name: str='Kimotoro') -> UniverseConstellation:
+    """Make universe constellation for the test fixture."""
     uc = UniverseConstellation(
         id=constellation_id,
         name=name,
@@ -45,7 +48,8 @@ def make_universe_constellation(db, universe_region, constellation_id=20000020, 
     return uc
 
 
-def make_universe_system(db, constellation=None, system_id=30000142, name='Jita'):
+def make_universe_system(db: SQLAlchemy, constellation: UniverseConstellation | None=None, system_id: int=30000142, name: str='Jita') -> UniverseSystem:
+    """Make universe system for the test fixture."""
     us = UniverseSystem(
         id=system_id,
         name=name,
@@ -57,7 +61,8 @@ def make_universe_system(db, constellation=None, system_id=30000142, name='Jita'
     return us
 
 
-def make_universe_station(db, system, station_id=60003760):
+def make_universe_station(db: SQLAlchemy, system: UniverseSystem, station_id: int=60003760) -> UniverseStation:
+    """Make universe station for the test fixture."""
     st = UniverseStation(
         id=station_id,
         name='Jita IV - Moon 4 - Caldari Navy Assembly Plant',
@@ -69,14 +74,16 @@ def make_universe_station(db, system, station_id=60003760):
     return st
 
 
-def make_trade_hub(db, system, inner=False):
+def make_trade_hub(db: SQLAlchemy, system: UniverseSystem, inner: bool=False) -> UniverseSystem:
+    """Make trade hub for the test fixture."""
     system.trade_hub = True
     system.is_inner = inner
     db.session.flush()
     return system
 
 
-def make_market_group(db, group_id=1, name='Minerals', parent=None):
+def make_market_group(db: SQLAlchemy, group_id: int=1, name: str='Minerals', parent: MarketGroup | None=None) -> MarketGroup:
+    """Make market group for the test fixture."""
     mg = MarketGroup(
         id=group_id,
         name=name,
@@ -87,8 +94,9 @@ def make_market_group(db, group_id=1, name='Minerals', parent=None):
     return mg
 
 
-def make_item(db, item_id=34, name='Tritanium', slug='tritanium',
-              market_group=None, base_item=False, production_level=None):
+def make_item(db: SQLAlchemy, item_id: int=34, name: str='Tritanium', slug: str='tritanium',
+              market_group: MarketGroup | None=None, base_item: bool=False, production_level: int | None=None) -> EveItem:
+    """Make item for the test fixture."""
     item = EveItem(
         id=item_id,
         name=name,
@@ -102,8 +110,9 @@ def make_item(db, item_id=34, name='Tritanium', slug='tritanium',
     return item
 
 
-def make_sales_final(db, item, trade_hub, volume=100, price=1000.0,
-                     day=None, order_id=9001):
+def make_sales_final(db: SQLAlchemy, item: EveItem, trade_hub: UniverseSystem, volume: int=100, price: float=1000.0,
+                     day: date | None=None, order_id: int=9001) -> SalesFinal:
+    """Make sales final for the test fixture."""
     sf = SalesFinal(
         day=day or date.today(),
         universe_system_id=trade_hub.id,
@@ -117,7 +126,8 @@ def make_sales_final(db, item, trade_hub, volume=100, price=1000.0,
     return sf
 
 
-def make_blueprint(db, item, blueprint_id=None, nb_runs=1, prod_qtt=1, manufacturing_cost=None):
+def make_blueprint(db: SQLAlchemy, item: EveItem, blueprint_id: int | None=None, nb_runs: int=1, prod_qtt: int=1, manufacturing_cost: float | None=None) -> Blueprint:
+    """Make blueprint for the test fixture."""
     blueprint_id = blueprint_id or (item.id + 100000)
     bp = Blueprint(
         id=blueprint_id,
@@ -133,7 +143,8 @@ def make_blueprint(db, item, blueprint_id=None, nb_runs=1, prod_qtt=1, manufactu
     return bp
 
 
-def make_production_list(db, user, item, trade_hub, runs_count=1):
+def make_production_list(db: SQLAlchemy, user: User, item: EveItem, trade_hub: UniverseSystem, runs_count: int=1) -> ProductionList:
+    """Make production list for the test fixture."""
     pl = ProductionList(
         user_id=user.id,
         eve_item_id=item.id,
@@ -145,8 +156,9 @@ def make_production_list(db, user, item, trade_hub, runs_count=1):
     return pl
 
 
-def make_public_trade_order(db, item, trade_hub, order_id=1001, price=5000.0,
-                             is_buy=False, volume_remain=100):
+def make_public_trade_order(db: SQLAlchemy, item: EveItem, trade_hub: UniverseSystem, order_id: int=1001, price: float=5000.0,
+                             is_buy: bool=False, volume_remain: int=100) -> PublicTradeOrder:
+    """Make public trade order for the test fixture."""
     o = PublicTradeOrder(
         order_id=order_id,
         universe_system_id=trade_hub.id,
@@ -164,8 +176,9 @@ def make_public_trade_order(db, item, trade_hub, order_id=1001, price=5000.0,
     return o
 
 
-def make_market_history(db, item, hist_date, region_id=10000002, average=100.0,
-                        volume=1000, highest=None, lowest=None, order_count=None):
+def make_market_history(db: SQLAlchemy, item: EveItem, hist_date: date, region_id: int=10000002, average: float=100.0,
+                        volume: int=1000, highest: float | None=None, lowest: float | None=None, order_count: int | None=None) -> MarketHistory:
+    """Make market history for the test fixture."""
     h = MarketHistory(
         region_id=region_id,
         type_id=item.id,
@@ -181,7 +194,8 @@ def make_market_history(db, item, hist_date, region_id=10000002, average=100.0,
     return h
 
 
-def make_user_sale_order(db, user, item, trade_hub, price=10000.0):
+def make_user_sale_order(db: SQLAlchemy, user: User, item: EveItem, trade_hub: UniverseSystem, price: float=10000.0) -> UserSaleOrder:
+    """Make user sale order for the test fixture."""
     o = UserSaleOrder(
         user_id=user.id,
         eve_item_id=item.id,
@@ -193,8 +207,9 @@ def make_user_sale_order(db, user, item, trade_hub, price=10000.0):
     return o
 
 
-def make_universe_structure(db, system, structure_id=1_000_000_000_001,
-                            name='Test Structure', owner_id=1, type_id=35835):
+def make_universe_structure(db: SQLAlchemy, system: UniverseSystem, structure_id: int=1_000_000_000_001,
+                            name: str='Test Structure', owner_id: int=1, type_id: int=35835) -> UniverseStructure:
+    """Make universe structure for the test fixture."""
     s = UniverseStructure(
         id=structure_id,
         name=name,
@@ -207,8 +222,9 @@ def make_universe_structure(db, system, structure_id=1_000_000_000_001,
     return s
 
 
-def make_user_asset(db, user, item, quantity=5, station=None, esi_item_id=None,
-                   structure_id=None, is_blueprint_copy=False):
+def make_user_asset(db: SQLAlchemy, user: User, item: EveItem, quantity: int=5, station: UniverseStation | None=None, esi_item_id: int | None=None,
+                   structure_id: int | None=None, is_blueprint_copy: bool=False) -> UserAsset:
+    """Make user asset for the test fixture."""
     a = UserAsset(
         user_id=user.id,
         eve_item_id=item.id,
@@ -224,20 +240,22 @@ def make_user_asset(db, user, item, quantity=5, station=None, esi_item_id=None,
     return a
 
 
-def _ensure_jita_system(db):
+def _ensure_jita_system(db: SQLAlchemy) -> None:
+    """Ensure jita system for the test fixture."""
     if db.session.get(UniverseSystem, JITA_SYSTEM_ID) is None:
         db.session.add(UniverseSystem(id=JITA_SYSTEM_ID, name='Jita', security_status=0.9))
         db.session.flush()
 
 
-def _delete_jita_sell_orders(db, item):
+def _delete_jita_sell_orders(db: SQLAlchemy, item: EveItem) -> None:
+    """Delete jita sell orders for the test fixture."""
     db.session.execute(
         text('DELETE FROM public_trade_orders WHERE eve_item_id = :iid '
              'AND universe_system_id = :sid AND is_buy_order = FALSE'),
         {'iid': item.id, 'sid': JITA_SYSTEM_ID})
 
 
-def make_jita_min_price(db, item, min_sell_price=1000.0):
+def make_jita_min_price(db: SQLAlchemy, item: EveItem, min_sell_price: float=1000.0) -> PublicTradeOrder:
     """Set the item's Jita P10 min sell price (jita_min_prices materialized view) by
     seeding a single Jita sell order at that price and refreshing the view. A lone order
     makes the P10 resolve to exactly `min_sell_price`. Replaces any prior Jita sell order
@@ -262,21 +280,23 @@ def make_jita_min_price(db, item, min_sell_price=1000.0):
     return o
 
 
-def remove_jita_min_price(db, item):
+def remove_jita_min_price(db: SQLAlchemy, item: EveItem) -> None:
     """Drop the item's Jita price (delete its Jita sell order) and refresh the view."""
     _delete_jita_sell_orders(db, item)
     db.session.flush()
     db.session.execute(text('REFRESH MATERIALIZED VIEW jita_min_prices'))
 
 
-def make_jita_price_forecast(db, item, price_forecast_3d=100.0, method='linear'):
+def make_jita_price_forecast(db: SQLAlchemy, item: EveItem, price_forecast_3d: float=100.0, method: str='linear') -> JitaPriceForecast:
+    """Make jita price forecast for the test fixture."""
     f = JitaPriceForecast(id=item.id, price_forecast_3d=price_forecast_3d, method=method)
     db.session.add(f)
     db.session.flush()
     return f
 
 
-def make_saved_list(db, user, description='My List', item_ids=None):
+def make_saved_list(db: SQLAlchemy, user: User, description: str='My List', item_ids: list[int] | None=None) -> EveItemsSavedList:
+    """Make saved list for the test fixture."""
     sl = EveItemsSavedList(
         user_id=user.id,
         description=description,

@@ -1,20 +1,20 @@
 {% extends 'base.html' %}
 {% block content %}
-<h2>My saved lists</h2>
-<a href="{{ url_for('eve_items_saved_lists.new') }}" class="btn btn-primary mb-3">Save current list</a>
+<h2>Mes listes enregistrées</h2>
+<a href="{{ url_for('eve_items_saved_lists.new') }}" class="btn btn-primary mb-3">Enregistrer la liste actuelle</a>
 <ul class="list-group">
   {% for sl in saved_lists %}
   <li class="list-group-item d-flex justify-content-between align-items-center">
     {{ sl.description }}
     <span>
-      <a href="{{ url_for('eve_items_saved_lists.load', list_id=sl.id) }}" class="btn btn-sm btn-secondary">Load</a>
+      <a href="{{ url_for('eve_items_saved_lists.load', list_id=sl.id) }}" class="btn btn-sm btn-secondary">Charger</a>
       <form action="{{ url_for('eve_items_saved_lists.delete', list_id=sl.id) }}" method="post" style="display:inline">
-        <button type="submit" class="btn btn-sm btn-danger">Delete</button>
+        <button type="submit" class="btn btn-sm btn-danger">Supprimer</button>
       </form>
     </span>
   </li>
   {% else %}
-  <li class="list-group-item text-muted">No saved lists.</li>
+  <li class="list-group-item text-muted">Aucune liste enregistrée.</li>
   {% endfor %}
 </ul>
 {% endblock %}

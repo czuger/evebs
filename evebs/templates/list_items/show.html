@@ -2,7 +2,7 @@
 {% block content %}
 
 <div class="d-flex align-items-center justify-content-between my-4">
-  <h1 class="mb-0">Items</h1>
+  <h1 class="mb-0">Objets</h1>
   {% if items %}
   <span class="badge bg-secondary fs-6" id="selected_count">
     {{ item_ids | length }} selected
@@ -11,9 +11,9 @@
 </div>
 
 {% if current_group %}
-<nav aria-label="breadcrumb" class="mb-3">
+<nav aria-label="Fil d’Ariane" class="mb-3">
   <ol class="breadcrumb">
-    <li class="breadcrumb-item"><a href="{{ url_for('list_items.show') }}">All categories</a></li>
+    <li class="breadcrumb-item"><a href="{{ url_for('list_items.show') }}">Toutes les catégories</a></li>
     {% for anc in current_group.ancestors() %}
     <li class="breadcrumb-item">
       <a href="{{ url_for('list_items.show', group_id=anc.id) }}">{{ anc.name }}</a>
@@ -29,11 +29,11 @@
 <div class="mb-3 d-flex gap-2">
   <button class="btn btn-sm btn-outline-primary" id="select_group_btn" type="button"
           data-group-id="{{ current_group.id }}">
-    Select all items in all sub-groups
+    Sélectionner tous les objets des sous-groupes
   </button>
   <button class="btn btn-sm btn-outline-danger" id="deselect_group_btn" type="button"
           data-group-id="{{ current_group.id }}">
-    Unselect all items in sub-groups
+    Désélectionner tous les objets des sous-groupes
   </button>
 </div>
 {% endif %}
@@ -55,8 +55,8 @@
   <div class="card-header d-flex align-items-center justify-content-between">
     <span class="fw-semibold">{{ current_group.name if current_group }}</span>
     <div class="d-flex align-items-center gap-3">
-      <span class="text-muted small">{{ items | length }} items</span>
-      <button class="btn btn-sm btn-outline-secondary" id="select_all_btn" type="button">Select all</button>
+      <span class="text-muted small">{{ items | length }} objets</span>
+      <button class="btn btn-sm btn-outline-secondary" id="select_all_btn" type="button">Tout sélectionner</button>
     </div>
   </div>
   <div class="table-responsive">
@@ -79,7 +79,7 @@
                    alt="" width="32" height="32">
               <label class="form-check-label mb-0" for="cb_{{ item.id }}">
                 <a href="{{ url_for('items.show', slug=item.slug or item.id) }}" class="text-decoration-none stretched-link-sibling">
-                  {{ item.name }}
+                  {{ item.display_name }}
                 </a>
                 {% if item.faction %}
                 <span class="badge bg-warning text-dark ms-1">Faction</span>
@@ -106,14 +106,15 @@
 
   function updateCount() {
     if (countEl) {
-      countEl.textContent = checkboxes.filter(function(cb) { return cb.checked; }).length + ' selected';
+      var selected = checkboxes.filter(function(cb) { return cb.checked; }).length;
+      countEl.textContent = selected + (selected > 1 ? ' sélectionnés' : ' sélectionné');
     }
   }
 
   function syncBtnLabel() {
     if (!selectAllBtn) return;
     selectAllBtn.textContent = (checkboxes.length > 0 && checkboxes.every(function(cb) { return cb.checked; }))
-      ? 'Deselect all' : 'Select all';
+      ? 'Tout désélectionner' : 'Tout sélectionner';
   }
 
   function syncToServer(ids, state) {
@@ -125,7 +126,7 @@
       body: body
     }).catch(function(err) {
       var el = document.getElementById('error_area');
-      el.textContent = err;
+      el.textContent = 'Impossible d’enregistrer la sélection.';
       el.style.display = 'block';
       setTimeout(function() { el.style.display = 'none'; }, 3000);
     });
@@ -168,7 +169,7 @@
   if (!btn) return;
   btn.addEventListener('click', function() {
     btn.disabled = true;
-    btn.textContent = 'Selecting…';
+    btn.textContent = 'Sélection en cours…';
     fetch('/list_items/select_group', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -177,16 +178,16 @@
     .then(function(r) { return r.json(); })
     .then(function(data) {
       if (data.ok) {
-        btn.textContent = 'All items selected (' + data.count + ')';
+        btn.textContent = 'Tous les objets sélectionnés (' + data.count + ')';
         btn.classList.remove('btn-outline-primary');
         btn.classList.add('btn-success');
       }
     })
     .catch(function(err) {
       btn.disabled = false;
-      btn.textContent = 'Select all items in all sub-groups';
+      btn.textContent = 'Sélectionner tous les objets des sous-groupes';
       var el = document.getElementById('error_area');
-      if (el) { el.textContent = err; el.style.display = 'block'; setTimeout(function() { el.style.display = 'none'; }, 3000); }
+      if (el) { el.textContent = 'Impossible d’enregistrer la sélection.'; el.style.display = 'block'; setTimeout(function() { el.style.display = 'none'; }, 3000); }
     });
   });
 })();
@@ -196,7 +197,7 @@
   if (!btn) return;
   btn.addEventListener('click', function() {
     btn.disabled = true;
-    btn.textContent = 'Unselecting…';
+    btn.textContent = 'Désélection en cours…';
     fetch('/list_items/select_group', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -205,16 +206,16 @@
     .then(function(r) { return r.json(); })
     .then(function(data) {
       if (data.ok) {
-        btn.textContent = 'All items unselected (' + data.count + ')';
+        btn.textContent = 'Tous les objets désélectionnés (' + data.count + ')';
         btn.classList.remove('btn-outline-danger');
         btn.classList.add('btn-success');
       }
     })
     .catch(function(err) {
       btn.disabled = false;
-      btn.textContent = 'Unselect all items in sub-groups';
+      btn.textContent = 'Désélectionner tous les objets des sous-groupes';
       var el = document.getElementById('error_area');
-      if (el) { el.textContent = err; el.style.display = 'block'; setTimeout(function() { el.style.display = 'none'; }, 3000); }
+      if (el) { el.textContent = 'Impossible d’enregistrer la sélection.'; el.style.display = 'block'; setTimeout(function() { el.style.display = 'none'; }, 3000); }
     });
   });
 })();

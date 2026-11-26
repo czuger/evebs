@@ -18,8 +18,10 @@ depends_on: Union[str, Sequence[str], None] = ${repr(depends_on)}
 
 
 def upgrade() -> None:
+    """Apply ${message}."""
     ${upgrades if upgrades else "pass"}
 
 
 def downgrade() -> None:
+    """Restore the definitions expected by the previous revision."""
     ${downgrades if downgrades else "pass"}

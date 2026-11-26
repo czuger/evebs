@@ -1,7 +1,9 @@
 from types import SimpleNamespace
+from typing import Literal
 
-from flask import Blueprint as FlaskBlueprint, render_template, request
-from flask_login import login_required, current_user
+from flask import Blueprint as FlaskBlueprint
+from flask import render_template, request
+from flask_login import current_user, login_required
 from sqlalchemy import text
 
 from config import PER_PAGE
@@ -27,7 +29,12 @@ _SQL = """
 """
 
 
-def _show(activity_type):
+def _show(activity_type: Literal["manufacturing", "reaction"]) -> str:
+    """Compare production cost with the current Jita price for one activity.
+
+    Args:
+        activity_type: Activity whose production margins are displayed.
+    """
     page = request.args.get('page', 1, type=int)
     user = current_user
 
@@ -46,9 +53,10 @@ def _show(activity_type):
     rows = [SimpleNamespace(**r) for r in rows_raw]
     pagination = SimplePagination(page, PER_PAGE, total) if total else None
 
+    activity_label = 'Réactions' if activity_type == 'reaction' else 'Fabrication'
     return render_template(
         'user_industry_costs/show.html',
-        title=f'Industry costs — {activity_type}',
+        title=f'Coûts industriels — {activity_label}',
         rows=rows,
         pagination=pagination,
         activity_type=activity_type,
@@ -58,11 +66,13 @@ def _show(activity_type):
 
 @bp.route('/user_industry_costs/manufacturing')
 @login_required
-def show_manufacturing():
+def show_manufacturing() -> str:
+    """Show the character's manufacturing margins."""
     return _show('manufacturing')
 
 
 @bp.route('/user_industry_costs/reaction')
 @login_required
-def show_reaction():
+def show_reaction() -> str:
+    """Show the character's reaction margins."""
     return _show('reaction')

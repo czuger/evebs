@@ -1,8 +1,8 @@
 {% extends 'base.html' %}
 {% block content %}
-<h2>Activity log</h2>
+<h2>Journal d’activité</h2>
 <table class="table table-sm">
-  <tr><th>Time</th><th>IP</th><th>User</th><th>Action</th></tr>
+  <tr><th>Heure</th><th>IP</th><th>Utilisateur</th><th>Action</th></tr>
   {% for log in logs %}
   <tr>
     <td>{{ log.created_at }}</td>

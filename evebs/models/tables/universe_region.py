@@ -19,9 +19,15 @@ class UniverseRegion(db.Model):
     universe_constellations = db.relationship('UniverseConstellation', back_populates='universe_region')
 
     @property
-    def market_items(self):
+    def market_items(self) -> list[int]:
+        """Read the ESI type IDs cached for this region."""
         return json.loads(self._market_items or '[]')
 
     @market_items.setter
-    def market_items(self, value):
+    def market_items(self, value: list[int]) -> None:
+        """Persist the types available on the regional market.
+
+        Args:
+            value: Type IDs reported by ESI.
+        """
         self._market_items = json.dumps(value)

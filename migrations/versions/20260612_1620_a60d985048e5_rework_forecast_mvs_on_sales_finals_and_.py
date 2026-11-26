@@ -7,9 +7,8 @@ Create Date: 2026-06-12 16:20:50.482222
 """
 from typing import Sequence, Union
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision: str = 'a60d985048e5'
 down_revision: Union[str, None] = 'bd241a70b981'
@@ -19,8 +18,7 @@ depends_on: Union[str, Sequence[str], None] = None
 
 # `y` is the regression target: volume-weighted daily price for the price MV, daily total
 # volume for the volume MV. Single 7-day training window; forecast_3d is NULL past day 3.
-def _mv_sql(name, y_expr):
-    return f"""
+_FORECAST_VIEW = """
 CREATE MATERIALIZED VIEW {name} AS
 WITH daily AS (
     SELECT eve_item_id AS type_id, day,
@@ -59,13 +57,35 @@ WITH NO DATA
 """
 
 
-def _create_mv(conn, name, y_expr, ix):
+def _mv_sql(name: str, y_expr: str) -> str:
+    """Compose the SQL for a price or volume forecast view.
+
+    Args:
+        name: Name of the materialized view to rebuild.
+        y_expr: SQL expression for the value projected by the regression.
+
+    Returns:
+        The complete view definition.
+    """
+    return _FORECAST_VIEW.format(name=name, y_expr=y_expr)
+
+
+def _create_mv(conn: sa.Connection, name: str, y_expr: str, ix: str) -> None:
+    """Install and index one materialized forecast view.
+
+    Args:
+        conn: Connection used by the current migration.
+        name: Name of the materialized view to rebuild.
+        y_expr: SQL expression for the value projected by the regression.
+        ix: Unique index name for the materialized view.
+    """
     conn.execute(sa.text(_mv_sql(name, y_expr)))
     conn.execute(sa.text(f'CREATE INDEX {ix} ON {name} (type_id)'))
     conn.execute(sa.text(f'REFRESH MATERIALIZED VIEW {name}'))
 
 
 def upgrade() -> None:
+    """Rework forecast MVs on sales_finals and add volume forecast."""
     conn = op.get_bind()
     conn.execute(sa.text('DROP INDEX IF EXISTS ix_sales_finals_system_item_updated'))
     conn.execute(sa.text('CREATE INDEX ix_sales_finals_system_item_day '
@@ -79,4 +99,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    """Require a backup when reverting the change would lose historical data.
+
+Raises:
+    NotImplementedError: This revision has no automatic reversal."""
     raise NotImplementedError('Downgrade not supported — restore from backup.')

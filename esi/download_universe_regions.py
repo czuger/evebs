@@ -8,7 +8,8 @@ logger = logging.getLogger(__name__)
 
 
 class DownloadUniverseRegions:
-    def download(self):
+    def download(self) -> None:
+        """Synchronize regions and their constellation and system hierarchy."""
         client = EsiClient('universe/regions/')
         region_ids = client.get_all_pages()
 

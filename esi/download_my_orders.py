@@ -1,15 +1,30 @@
 import logging
-from datetime import datetime
+from datetime import UTC, datetime
 
 from esi.client import EsiClient
+from esi.esi_client import JSONValue
 from evebs.extensions import db
-from evebs.models import EveItem, UniverseStation, UniverseSystem, UserSaleOrder, ProductionList
+from evebs.models import (
+    EveItem,
+    ProductionList,
+    UniverseStation,
+    UniverseSystem,
+    User,
+    UserSaleOrder,
+)
 
 logger = logging.getLogger(__name__)
 
 
+
+
 class DownloadMyOrders:
-    def update(self, user):
+    def update(self, user: User) -> None:
+        """Synchronize the character's active sale orders and preserve their local metadata.
+
+        Args:
+            user: Character whose authenticated ESI data is refreshed.
+        """
         if user.locked:
             logger.debug('%s is locked. Skipping.', user.name)
             return
@@ -24,45 +39,54 @@ class DownloadMyOrders:
             db.session.commit()
             return
 
-        print(pages)
-
-        current_order_ids = [o.id for o in UserSaleOrder.query.filter_by(user_id=user.id).all()]
-
+        current_order_ids = {order.id for order in UserSaleOrder.query.filter_by(user_id=user.id)}
         for page in pages:
-            eve_item_id = EveItem.to_eve_item_id(page['type_id'])
-            station = db.session.get(UniverseStation, page['location_id'])
-            if station:
-                system = (UniverseSystem.query
-                          .filter_by(id=station.universe_system_id)
-                          .first())
-                universe_system_id = system.id if system else None
-            else:
-                universe_system_id = None
-
-            if not universe_system_id:
-                continue
-
-            order = UserSaleOrder.query.filter_by(
-                user_id=user.id, eve_item_id=eve_item_id, universe_system_id=universe_system_id
-            ).first()
-            if not order:
-                order = UserSaleOrder(user_id=user.id, eve_item_id=eve_item_id,
-                                      universe_system_id=universe_system_id, price=page['price'])
-                db.session.add(order)
-                db.session.flush()
-            else:
-                order.price = page['price']
-                if order.id in current_order_ids:
-                    current_order_ids.remove(order.id)
-
-            if user.remove_occuped_places:
-                ProductionList.query.filter_by(
-                    user_id=user.id, eve_item_id=eve_item_id, universe_system_id=universe_system_id
-                ).delete()
+            self._update_order(user, page, current_order_ids)
 
         UserSaleOrder.query.filter(UserSaleOrder.id.in_(current_order_ids)).delete(
             synchronize_session=False
         )
         user.download_orders_running = False
-        user.last_orders_download = datetime.utcnow()
+        user.last_orders_download = datetime.now(UTC).replace(tzinfo=None)
         db.session.commit()
+
+
+    def _update_order(
+        self, user: User, page: dict[str, JSONValue], current_order_ids: set[int],
+    ) -> None:
+        """Save the order price and skip listings outside known stations.
+
+        Args:
+            user: Character whose listings are being refreshed.
+            page: ESI record for one active listing.
+            current_order_ids: Existing orders still awaiting an ESI record.
+        """
+        eve_item_id = EveItem.to_eve_item_id(page['type_id'])
+        station = db.session.get(UniverseStation, page['location_id'])
+        if station:
+            system = (UniverseSystem.query
+                      .filter_by(id=station.universe_system_id)
+                      .first())
+            universe_system_id = system.id if system else None
+        else:
+            universe_system_id = None
+
+        if not universe_system_id:
+            return
+
+        order = UserSaleOrder.query.filter_by(
+            user_id=user.id, eve_item_id=eve_item_id, universe_system_id=universe_system_id
+        ).first()
+        if not order:
+            order = UserSaleOrder(user_id=user.id, eve_item_id=eve_item_id,
+                                  universe_system_id=universe_system_id, price=page['price'])
+            db.session.add(order)
+            db.session.flush()
+        else:
+            order.price = page['price']
+            current_order_ids.discard(order.id)
+
+        if user.remove_occuped_places:
+            ProductionList.query.filter_by(
+                user_id=user.id, eve_item_id=eve_item_id, universe_system_id=universe_system_id
+            ).delete()

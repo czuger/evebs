@@ -1,29 +1,30 @@
 {% extends 'base.html' %}
 {% block content %}
+{% set localized_names = catalog_labels(rows | map(attribute='item_id')) %}
 <div class="d-flex align-items-center justify-content-between mb-3">
-  <h2 class="mb-0">Jita reactions</h2>
+  <h2 class="mb-0">Réactions à Jita</h2>
   <form action="{{ url_for('jita_reactions.refresh') }}" method="post">
-    <button type="submit" class="btn btn-outline-secondary btn-sm">Refresh reaction formulas</button>
+    <button type="submit" class="btn btn-outline-secondary btn-sm">Actualiser les formules de réaction</button>
   </form>
 </div>
-<p class="text-muted small mb-3">All reactions you can run, valued against the Prophet 5-day Jita price forecast (last day) — costs use your personal <a href="{{ url_for('users.industry_modifications') }}">industry tax settings</a> and fees use your <a href="{{ url_for('users.sales_taxes') }}">sales tax settings</a>.</p>
+<p class="text-muted small mb-3">Réactions que vous pouvez lancer, évaluées au dernier jour de la prévision Prophet à cinq jours pour Jita. Les coûts tiennent compte de vos <a href="{{ url_for('users.industry_modifications') }}">paramètres fiscaux de l’industrie</a> et les frais de vos <a href="{{ url_for('users.sales_taxes') }}">paramètres fiscaux sur les ventes</a>.</p>
 <div class="table-responsive-md">
   <table class="table table-hover table-sm">
     <tr>
-      <th>Item</th>
-      <th class="text-center">Owned</th>
-      <th class="text-end">Cost + tax / unit</th>
-      <th class="text-end">Forecast price / unit</th>
-      <th class="text-center">Tendency</th>
+      <th>Objet</th>
+      <th class="text-center">Possédé</th>
+      <th class="text-end">Coût + taxes / unité</th>
+      <th class="text-end">Prix prévisionnel / unité</th>
+      <th class="text-center">Tendance</th>
       {% set st = user.sales_taxes or {} %}
       <th class="text-end" data-bs-toggle="tooltip" data-bs-placement="top"
-          title="Broker: {{ st.get('broker_fee_taxes', 0) }}% + Sales tax: {{ st.get('sales_taxes', 0) }}% + Safety: {{ st.get('safety_tax', 0) }}% = {{ st.get('broker_fee_taxes', 0) + st.get('sales_taxes', 0) + st.get('safety_tax', 0) }}%">Sell fee / unit ⓘ</th>
-      <th class="text-end">Margin / unit</th>
-      <th class="text-end">Margin %</th>
-      <th class="text-end">Forecast vol.</th>
-      <th class="text-end">Sold (7d)</th>
-      <th class="text-end" data-bs-toggle="tooltip" title="Reaction batch capped by the forecast volume">Full batch</th>
-      <th class="text-end">Batch margin</th>
+          title="Courtage : {{ st.get('broker_fee_taxes', 0) }}% + taxe de vente : {{ st.get('sales_taxes', 0) }}% + marge de sécurité : {{ st.get('safety_tax', 0) }}% = {{ st.get('broker_fee_taxes', 0) + st.get('sales_taxes', 0) + st.get('safety_tax', 0) }}%">Frais de vente / unité ⓘ</th>
+      <th class="text-end">Marge / unité</th>
+      <th class="text-end">Marge (%)</th>
+      <th class="text-end">Vol. prévisionnel</th>
+      <th class="text-end">Vendu (7 j)</th>
+      <th class="text-end" data-bs-toggle="tooltip" title="Lot de réaction plafonné au volume prévisionnel">Lot complet</th>
+      <th class="text-end">Marge par lot</th>
     </tr>
     {% for jr in rows %}
     {% if jr.margin_full_batch > 0 %}
@@ -34,7 +35,7 @@
     <tr class="table-warning">
     {% endif %}
       <td class="item_name">
-        <a href="{{ url_for('items.show', slug=jr.item_slug or jr.item_id) }}">{{ jr.item_name }}</a>
+        <a href="{{ url_for('items.show', slug=jr.item_slug or jr.item_id) }}">{{ localized_names.get(jr.item_id, jr.item_name) }}</a>
       </td>
       <td class="text-center">
         {% if jr.blueprint_id in owned_bp_ids %}
@@ -42,7 +43,7 @@
           <input type="hidden" name="eve_item_id" value="{{ jr.item_id }}">
           <input type="hidden" name="runs_count" value="10">
           <button type="submit" class="btn btn-link p-0 border-0 align-baseline"
-                  data-bs-toggle="tooltip" title="You own this reaction blueprint — click to add to reaction list">
+                  data-bs-toggle="tooltip" title="Vous possédez cette formule. Cliquez pour l’ajouter à votre liste de réactions.">
             <img src="https://api.iconify.design/streamline-ultimate:chemical-hexagon-1.svg" width="16" height="16" class="opacity-75">
           </button>
         </form>
@@ -56,7 +57,7 @@
         {% set quality = prediction_quality(jr.price_spread_pct) %}
         {% if quality in ['Uncertain', 'Highly Volatile'] %}
         <i class="fas fa-exclamation-triangle text-warning ms-1" data-bs-toggle="tooltip"
-           title="Low-quality forecast ({{ quality }})"></i>
+           title="Prévision de faible qualité ({{ quality_label(quality) }})"></i>
         {% endif %}
       </td>
       <td class="text-center">
@@ -71,7 +72,7 @@
       <td class="text-end">{{ jr.margin_full_batch | isk }}</td>
     </tr>
     {% else %}
-    <tr><td colspan="12" class="text-center text-muted">No reactions found — sync your blueprints and check that Jita forecasts are loaded.</td></tr>
+    <tr><td colspan="12" class="text-center text-muted">Aucune réaction trouvée. Synchronisez vos plans et vérifiez que les prévisions de Jita sont disponibles.</td></tr>
     {% endfor %}
   </table>
 </div>

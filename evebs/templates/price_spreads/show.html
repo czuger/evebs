@@ -1,45 +1,46 @@
 {% extends 'base.html' %}
 {% block content %}
+{% set localized_names = catalog_labels(rows | map(attribute='id')) %}
 <div class="d-flex align-items-center justify-content-between mb-3">
-  <h2 class="mb-0">Price spreads</h2>
+  <h2 class="mb-0">Écarts de prix</h2>
   <form method="get" class="d-flex" role="search">
-    <input type="text" name="q" value="{{ q }}" class="form-control form-control-sm me-2" placeholder="Search item name">
-    <button type="submit" class="btn btn-outline-secondary btn-sm">Search</button>
+    <input type="text" name="q" value="{{ q }}" class="form-control form-control-sm me-2" placeholder="Rechercher par nom d’objet">
+    <button type="submit" class="btn btn-outline-secondary btn-sm">Rechercher</button>
   </form>
 </div>
-<p class="text-muted small mb-3">3-day forecast vs current Jita min sell price — spread and predicted trend.</p>
+<p class="text-muted small mb-3">Comparaison entre la prévision à trois jours et le prix de vente bas à Jita. Consultez l’écart et la tendance prévue.</p>
 <div class="table-responsive-md">
   <table class="table table-hover table-sm">
     <tr>
-      <th>Item</th>
-      <th class="text-end">Current</th>
-      <th class="text-end">Forecast (3d)</th>
-      <th class="text-end">Spread</th>
-      <th class="text-center">Trend</th>
-      <th>Method</th>
+      <th>Objet</th>
+      <th class="text-end">Actuel</th>
+      <th class="text-end">Prévision (3 j)</th>
+      <th class="text-end">Écart</th>
+      <th class="text-center">Tendance</th>
+      <th>Méthode</th>
     </tr>
     {% for r in rows %}
     <tr>
       <td class="item_name">
-        <a href="{{ url_for('items.show', slug=r.item_slug or r.id) }}">{{ r.item_name }}</a>
+        <a href="{{ url_for('items.show', slug=r.item_slug or r.id) }}">{{ localized_names.get(r.id, r.item_name) }}</a>
       </td>
       <td class="text-end">{{ r.min_sell_price | isk if r.min_sell_price is not none else '—' }}</td>
       <td class="text-end">{{ r.price_forecast_3d | isk if r.price_forecast_3d is not none else '—' }}</td>
       <td class="text-end">{{ r.spread_pcent | pcent if r.spread_pcent is not none else '—' }}</td>
       <td class="text-center">
         {% if r.direction == 'up' %}
-          <span class="badge bg-success">{% if r.is_hard %}▲▲ Rising hard{% else %}▲ Rising{% endif %}</span>
+          <span class="badge bg-success">{% if r.is_hard %}▲▲ Forte hausse{% else %}▲ Hausse{% endif %}</span>
         {% elif r.direction == 'down' %}
-          <span class="badge bg-danger">{% if r.is_hard %}▼▼ Falling hard{% else %}▼ Falling{% endif %}</span>
+          <span class="badge bg-danger">{% if r.is_hard %}▼▼ Forte baisse{% else %}▼ Baisse{% endif %}</span>
         {% else %}
-          <span class="badge bg-secondary">→ Flat</span>
+          <span class="badge bg-secondary">→ Stable</span>
         {% endif %}
       </td>
-      <td class="text-muted small">{{ r.method }}</td>
+      <td class="text-muted small">{{ {'prophet': 'Prophet', 'linear': 'Régression linéaire', 'min_price': 'Prix de référence'}.get(r.method, '—') }}</td>
     </tr>
     {% else %}
     <tr><td colspan="6" class="text-center text-muted">
-      {% if q %}No items match "{{ q }}".{% else %}No spread data yet.{% endif %}
+      {% if q %}Aucun objet ne correspond à « {{ q }} ».{% else %}Aucun écart calculé.{% endif %}
     </td></tr>
     {% endfor %}
   </table>

@@ -1,19 +1,14 @@
 import time
 from types import SimpleNamespace
 
-from flask import Blueprint as FlaskBlueprint, render_template, request
-from flask_login import login_required, current_user
-from sqlalchemy import text, bindparam
+from flask import Blueprint as FlaskBlueprint
+from flask import render_template, request
+from flask_login import current_user, login_required
 
-from evebs.extensions import db
-from evebs.models.tables.associations import user_blueprints
-from evebs.models.tables.blueprint import Blueprint as BlueprintModel
-from evebs.models.tables.user_asset import UserAsset
-from evebs.models.tables.eve_item import EveItem
-from evebs.models.tables.industry_job import IndustryJob
-from evebs.models.tables.user_sale_order import UserSaleOrder
-from config import set_logger, PER_PAGE
-from evebs.utils import SimplePagination, active_job_item_sets
+from config import set_logger
+from evebs.models.tables.user import User
+from evebs.routes.order_tables import load_order_badges, load_order_page
+from evebs.utils import SimplePagination
 
 bp = FlaskBlueprint('buy_orders', __name__)
 
@@ -96,132 +91,62 @@ WITH highest_buy AS (
 """ + _SELECT
 
 
+def _live_orders(
+    user: User, page: int,
+) -> tuple[list[SimpleNamespace], SimplePagination | None]:
+    """Find profitable live buy orders in the character's trade hubs.
+
+    Args:
+        user: Character whose costs and market settings apply.
+        page: One-based results page.
+
+    Returns:
+        Buy orders and pagination when results match.
+    """
+    settings = user.buy_order_filtering or {}
+    show_selected = settings.get('show_selected_items', False)
+
+    start = time.perf_counter()
+    hub_ids = [hub.id for hub in user.trade_hubs]
+    item_ids = [item.id for item in user.eve_items] if show_selected else None
+    _timings.info('buy_orders.user_items_and_hubs', extra={
+        'duration_ms': (time.perf_counter() - start) * 1000,
+        'n_items': len(item_ids) if item_ids else -1,
+        'n_hubs': len(hub_ids),
+    })
+    if not hub_ids or (show_selected and not item_ids):
+        return [], None
+
+    taxes = user.sales_taxes or {}
+    sell_tax = (taxes.get('sales_taxes', 0) + taxes.get('safety_tax', 0)) / 100.0
+    params: dict[str, int | float | list[int]] = {
+        'user_id': user.id,
+        'hub_ids': hub_ids,
+        'sell_tax': sell_tax,
+        'min_margin_pcent': settings.get('min_margin_percent', 20) / 100.0,
+        'min_batch_margin': settings.get('min_batch_margin_amount', 5_000_000),
+        'runs_cap': settings.get('batch_cap_max_runs', 10) if settings.get('batch_cap') else 10**9,
+    }
+    sql = _SQL if show_selected else _SQL_ALL
+    expanding_parameters = ('hub_ids',)
+    if item_ids is not None:
+        params['item_ids'] = item_ids
+        expanding_parameters += ('item_ids',)
+    return load_order_page(sql, params, expanding_parameters, page, _timings, 'buy_orders')
+
+
 @bp.route('/buy_orders')
 @login_required
-def show():
-    page = request.args.get('page', 1, type=int)
+def show() -> str:
+    """Render live buy orders and the character's industry badges."""
     user = current_user
-
-    bof = user.buy_order_filtering or {}
-    show_selected = bof.get('show_selected_items', False)
-
-    t0 = time.perf_counter()
-    hub_ids = [h.id for h in user.trade_hubs]
-    if show_selected:
-        item_ids = [ei.id for ei in user.eve_items]
-        should_run = bool(item_ids and hub_ids)
-    else:
-        item_ids = None
-        should_run = bool(hub_ids)
-    _timings.info('buy_orders.user_items_and_hubs',
-                  extra={'duration_ms': (time.perf_counter() - t0) * 1000,
-                         'n_items': len(item_ids) if item_ids else -1, 'n_hubs': len(hub_ids)})
-
-    rows = []
-    pagination = None
-
-    if should_run:
-        st = user.sales_taxes or {}
-        sell_tax = (
-            st.get('sales_taxes', 0)
-            + st.get('safety_tax', 0)
-        ) / 100.0
-
-        min_margin_pcent = bof.get('min_margin_percent', 20) / 100.0
-        min_batch_margin = bof.get('min_batch_margin_amount', 5_000_000)
-        runs_cap = bof.get('batch_cap_max_runs', 10) if bof.get('batch_cap') else 10**9
-
-        sql = _SQL if show_selected else _SQL_ALL
-        params = {
-            'user_id':          user.id,
-            'hub_ids':          hub_ids,
-            'sell_tax':         sell_tax,
-            'min_margin_pcent': min_margin_pcent,
-            'min_batch_margin': min_batch_margin,
-            'runs_cap':         runs_cap,
-        }
-        if show_selected:
-            params['item_ids'] = item_ids
-
-        bp_hub = bindparam('hub_ids', expanding=True)
-        if show_selected:
-            bp_item = bindparam('item_ids', expanding=True)
-            count_stmt = text(f'SELECT COUNT(*) FROM ({sql}) t').bindparams(bp_item, bp_hub)
-            data_stmt  = text(sql + ' LIMIT :limit OFFSET :offset').bindparams(bp_item, bp_hub)
-        else:
-            count_stmt = text(f'SELECT COUNT(*) FROM ({sql}) t').bindparams(bp_hub)
-            data_stmt  = text(sql + ' LIMIT :limit OFFSET :offset').bindparams(bp_hub)
-
-        t0 = time.perf_counter()
-        total = db.session.execute(count_stmt, params).scalar() or 0
-        _timings.info('buy_orders.count_query',
-                      extra={'duration_ms': (time.perf_counter() - t0) * 1000,
-                             'total': total})
-
-        t0 = time.perf_counter()
-        rows_raw = db.session.execute(
-            data_stmt,
-            {**params, 'limit': PER_PAGE, 'offset': (page - 1) * PER_PAGE},
-        ).mappings().all()
-        _timings.info('buy_orders.main_query',
-                      extra={'duration_ms': (time.perf_counter() - t0) * 1000,
-                             'n_rows': len(rows_raw)})
-
-        rows = [SimpleNamespace(**r) for r in rows_raw]
-        if total:
-            pagination = SimplePagination(page, PER_PAGE, total)
-
-    t0 = time.perf_counter()
-    potential = (
-        db.session.query(UserAsset.eve_item_id, UserAsset.potential_type)
-        .filter(UserAsset.user_id == user.id, UserAsset.is_potential == True)
-        .all()
-    )
-    owned_bp_ids = {
-        row.produced_type_id for row in
-        db.session.query(BlueprintModel.produced_type_id)
-        .join(user_blueprints, user_blueprints.c.blueprint_id == BlueprintModel.id)
-        .filter(user_blueprints.c.user_id == user.id)
-    }
-    _timings.info('buy_orders.badge_queries',
-                  extra={'duration_ms': (time.perf_counter() - t0) * 1000})
-    potential_copy_ids        = {r.eve_item_id for r in potential if r.potential_type == 'copy'}
-    potential_invent_ids      = {r.eve_item_id for r in potential if r.potential_type == 'invent'}
-    potential_copy_invent_ids = {r.eve_item_id for r in potential if r.potential_type == 'copy_invent'}
-
-    in_stock_item_ids = {
-        r.eve_item_id for r in
-        db.session.query(UserAsset.eve_item_id)
-        .filter(UserAsset.user_id == user.id, UserAsset.is_potential == False).all()
-    }
-
-    sale_order_item_ids = {
-        r.eve_item_id for r in
-        db.session.query(UserSaleOrder.eve_item_id)
-        .filter(UserSaleOrder.user_id == user.id).all()
-    }
-    active_jobs = (
-        db.session.query(IndustryJob.activity_id,
-                         IndustryJob.product_type_id,
-                         IndustryJob.blueprint_type_id)
-        .filter(IndustryJob.user_id == user.id,
-                IndustryJob.status.in_(['active', 'paused'])).all()
-    )
-    active_job_item_ids, copying_item_ids, inventing_item_ids = active_job_item_sets(active_jobs)
-
+    page = request.args.get('page', 1, type=int)
+    orders, pagination = _live_orders(user, page)
     return render_template(
         'buy_orders/show.html',
-        title='Buy orders',
-        buy_orders=rows,
+        title="Ordres d’achat",
+        buy_orders=orders,
         pagination=pagination,
-        owned_bp_ids=owned_bp_ids,
-        potential_copy_ids=potential_copy_ids,
-        potential_invent_ids=potential_invent_ids,
-        potential_copy_invent_ids=potential_copy_invent_ids,
-        in_stock_item_ids=in_stock_item_ids,
-        sale_order_item_ids=sale_order_item_ids,
-        active_job_item_ids=active_job_item_ids,
-        copying_item_ids=copying_item_ids,
-        inventing_item_ids=inventing_item_ids,
         user=user,
+        **load_order_badges(user.id, _timings, 'buy_orders'),
     )

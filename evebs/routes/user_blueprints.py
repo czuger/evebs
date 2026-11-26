@@ -1,5 +1,7 @@
-from flask import Blueprint as FlaskBlueprint, render_template, request
-from flask_login import login_required, current_user
+from flask import Blueprint as FlaskBlueprint
+from flask import render_template, request
+from flask_login import current_user, login_required
+
 from config import PER_PAGE
 from evebs.models import UserBlueprintExtended
 from evebs.utils import SimplePagination
@@ -9,7 +11,8 @@ bp = FlaskBlueprint('user_blueprints', __name__)
 
 @bp.route('/user_blueprints')
 @login_required
-def show():
+def show() -> str:
+    """Show the character's blueprints, optionally filtered by market group."""
     page       = request.args.get('page', 1, type=int)
     group_name = request.args.get('group', '')
 

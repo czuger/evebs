@@ -1,14 +1,22 @@
 from datetime import UTC, date, datetime, timedelta
 from types import SimpleNamespace
 
-from flask import Blueprint as FlaskBlueprint, render_template, request, abort
+from flask import Blueprint as FlaskBlueprint
+from flask import abort, render_template, request
 from flask_login import current_user, login_required
-from sqlalchemy import func
+from sqlalchemy import func, or_
 
 from config import PER_PAGE
 from evebs.extensions import db
-from evebs.models import (EveItem, UniverseSystem, JitaMinPrice, MarketHistory, PublicTradeOrder,
-                          UserAsset, LastViewedItem)
+from evebs.models import (
+    EveItem,
+    JitaMinPrice,
+    LastViewedItem,
+    MarketHistory,
+    PublicTradeOrder,
+    UniverseSystem,
+    UserAsset,
+)
 from evebs.models.tables.associations import user_blueprints
 from evebs.models.tables.blueprint import Blueprint as BlueprintModel
 from evebs.utils import SimplePagination
@@ -20,22 +28,35 @@ JITA_SYSTEM_ID = 30000142
 MAX_RECIPROCAL = 40
 
 
-def _bp_display_name(bp_obj):
-    """A blueprint's market name (e.g. 'Gram II Blueprint') from its Blueprint row."""
-    n = (bp_obj.name if bp_obj else '') or ''
-    return n if n.lower().endswith('blueprint') else f'{n} Blueprint'
+def _bp_display_name(bp_obj: BlueprintModel | None) -> str:
+    """Format the blueprint name used when its market item is unavailable.
+
+    Args:
+        bp_obj: Blueprint that supplies the fallback name.
+
+    Returns:
+        A blueprint label for the item detail page.
+    """
+    name = (bp_obj.name if bp_obj else '') or ''
+    if not name or name.casefold() == 'blueprint':
+        return 'Plan de construction'
+    name = name.removesuffix(' Blueprint')
+    return f'Plan de construction — {name}'
 
 _DEFAULT_MFG_TAXES = {'system_cost_index': 5.0, 'scc_tax': 4.0, 'standard_tax': 1.0}
 _DEFAULT_RXN_TAXES = {'system_cost_index': 5.0, 'scc_tax': 4.0, 'reaction_tax': 1.0}
 
 
-def _manufacturing_context(item):
-    """Return a SimpleNamespace with full manufacturing/reaction cost details, or None."""
-    bp_obj = item.blueprint
-    if not bp_obj or not bp_obj.manufacturing_tree:
-        return None
+def _recipe_materials(blueprint: BlueprintModel) -> list[SimpleNamespace]:
+    """Resolve the recipe’s immediate inputs to catalog items and Jita prices.
 
-    chain    = bp_obj.manufacturing_tree
+    Args:
+        blueprint: Recipe with a manufacturing tree.
+
+    Returns:
+        Material rows for the cost breakdown.
+    """
+    chain    = blueprint.manufacturing_tree
     mat_ids  = [int(k) for k in chain]
     item_map = {ei.id: ei for ei in EveItem.query.filter(EveItem.id.in_(mat_ids)).all()}
     jma_map  = {jma.id: jma.min_sell_price
@@ -51,26 +72,46 @@ def _manufacturing_context(item):
                 jita_price=jma_map.get(int(mat_id_str)),
             ))
 
+    return materials
+
+
+def _tax_rates(activity_type: str) -> tuple[float, float, float, str]:
+    """Resolve the current character’s effective industry taxes.
+
+    Args:
+        activity_type: Blueprint activity used to choose the tax settings.
+
+    Returns:
+        System index, SCC fee, activity tax, and its display label.
+    """
+    if activity_type == 'reaction':
+        defaults, tax_key, label = _DEFAULT_RXN_TAXES, 'reaction_tax', 'Taxe de réaction'
+    else:
+        defaults, tax_key, label = _DEFAULT_MFG_TAXES, 'standard_tax', 'Taxe standard'
+    settings = current_user.industry_modifications if current_user.is_authenticated else None
+    rates = (settings or {}).get(activity_type if activity_type == 'reaction' else 'manufacturing', defaults)
+    return rates.get('system_cost_index', 5.0), rates.get('scc_tax', 4.0), rates.get(tax_key, 1.0), label
+
+
+def _manufacturing_context(item: EveItem) -> SimpleNamespace | None:
+    """Calculate per-unit material and tax costs for the item's recipe.
+
+    Args:
+        item: Product whose blueprint supplies the recipe.
+
+    Returns:
+        The template cost context, if the item has a recipe.
+    """
+    bp_obj = item.blueprint
+    if not bp_obj or not bp_obj.manufacturing_tree:
+        return None
+
+    materials = _recipe_materials(bp_obj)
     prod_qtt       = bp_obj.prod_qtt or 1
     batch_mat_cost = sum((m.jita_price or 0) * m.required_qtt for m in materials)
     unit_mat_cost  = batch_mat_cost / prod_qtt
 
-    is_reaction = getattr(bp_obj, 'activity_type', 'manufacturing') == 'reaction'
-    if current_user.is_authenticated and current_user.industry_modifications:
-        it = current_user.industry_modifications
-        if is_reaction:
-            block = it.get('reaction', _DEFAULT_RXN_TAXES)
-            act_tax_key, act_tax_label = 'reaction_tax', 'Reaction tax'
-        else:
-            block = it.get('manufacturing', _DEFAULT_MFG_TAXES)
-            act_tax_key, act_tax_label = 'standard_tax', 'Standard tax'
-    else:
-        block = _DEFAULT_RXN_TAXES if is_reaction else _DEFAULT_MFG_TAXES
-        act_tax_key, act_tax_label = ('reaction_tax', 'Reaction tax') if is_reaction else ('standard_tax', 'Standard tax')
-
-    sci     = block.get('system_cost_index', 5.0)
-    scc     = block.get('scc_tax', 4.0)
-    act_tax = block.get(act_tax_key, 1.0)
+    sci, scc, act_tax, act_tax_label = _tax_rates(bp_obj.activity_type)
 
     unit_sci_cost  = unit_mat_cost * sci / 100
     unit_scc_cost  = unit_mat_cost * scc / 100
@@ -94,8 +135,12 @@ def _manufacturing_context(item):
     )
 
 
-def _record_view(item):
-    """Upsert the current user's view of `item`, bumping its view_count on each visit."""
+def _record_view(item: EveItem) -> None:
+    """Record a visit for ranking the user's most-viewed items.
+
+    Args:
+        item: Item displayed by the request.
+    """
     row = LastViewedItem.query.filter_by(user_id=current_user.id, eve_item_id=item.id).first()
     if row:
         row.view_count += 1
@@ -107,13 +152,15 @@ def _record_view(item):
 
 @bp.route('/items/search')
 @login_required
-def search():
+def search() -> str:
+    """Search the item catalog and render one page of matches."""
     q = request.args.get('q', '', type=str).strip()
     page = request.args.get('page', 1, type=int)
     items, pagination = [], None
     if q:
         pattern = f"%{q.lower().replace(' ', '%')}%"
-        query = EveItem.query.filter(func.lower(EveItem.name).like(pattern)).order_by(EveItem.name)
+        query = EveItem.query.filter(or_(EveItem.name.ilike(pattern), EveItem.label_fr.ilike(pattern)))
+        query = query.order_by(func.coalesce(EveItem.label_fr, EveItem.name))
         total = query.count()
         items = query.limit(PER_PAGE).offset((page - 1) * PER_PAGE).all()
         pagination = SimplePagination(page, PER_PAGE, total) if total else None
@@ -122,7 +169,8 @@ def search():
 
 @bp.route('/items/last_viewed')
 @login_required
-def last_viewed():
+def last_viewed() -> str:
+    """List the character’s most-viewed items, breaking ties by recency."""
     page = request.args.get('page', 1, type=int)
     query = (LastViewedItem.query.filter_by(user_id=current_user.id)
              .order_by(LastViewedItem.view_count.desc(), LastViewedItem.viewed_at.desc()))
@@ -132,19 +180,17 @@ def last_viewed():
     return render_template('items/last_viewed.html', rows=rows, pagination=pagination)
 
 
-@bp.route('/items/<slug>')
-def show(slug):
-    item = EveItem.find_by_slug(slug)
-    if item is None:
-        abort(404)
-    if current_user.is_authenticated:
-        _record_view(item)
-    jita      = UniverseSystem.query.filter_by(id=JITA_SYSTEM_ID, trade_hub=True).first()
-    mfg       = _manufacturing_context(item)
+def _market_prices(item: EveItem) -> dict[str, float | None]:
+    """Read the Jita reference ask and the best live orders.
+
+    Args:
+        item: Catalog item to price.
+
+    Returns:
+        Price fields for the item detail template.
+    """
     jma_item  = JitaMinPrice.query.get(item.id)
 
-    # Market price summary (None → shown as "—"). Jita min sell is the P10 ask analytic; the
-    # other three are live min sell / max buy straight from public_trade_orders.
     jita_min_sell = jma_item.min_sell_price if jma_item else None
     jita_max_buy  = (PublicTradeOrder.query
                      .filter_by(eve_item_id=item.id, is_buy_order=True, universe_system_id=JITA_SYSTEM_ID)
@@ -156,18 +202,33 @@ def show(slug):
                          .filter_by(eve_item_id=item.id, is_buy_order=True)
                          .with_entities(func.max(PublicTradeOrder.price)).scalar())
 
-    # "Produced by" — the blueprint that makes this item (when it is a product).
+    return {
+        'jita_min_sell': jita_min_sell,
+        'jita_max_buy': jita_max_buy,
+        'universe_min_sell': universe_min_sell,
+        'universe_max_buy': universe_max_buy,
+    }
+
+
+def _blueprint_origin(item: EveItem) -> tuple[EveItem | None, str | None, SimpleNamespace | None]:
+    """Look up the recipe for a product or the invention source for a blueprint.
+
+    Args:
+        item: Product or blueprint market item.
+
+    Returns:
+        The producing market item, its label, and the invention source context.
+    """
     bp_item = bp_name = None
-    # "Invented by" — when this item IS a T2 blueprint that was invented from a T1 one.
     invented = None
     if item.blueprint:
-        bp_item = EveItem.query.get(item.blueprint.id)   # the "X Blueprint" market item
-        bp_name = bp_item.name if bp_item else _bp_display_name(item.blueprint)
+        bp_item = EveItem.query.get(item.blueprint.id)
+        bp_name = bp_item.display_name if bp_item else _bp_display_name(item.blueprint)
     else:
-        this_bp = BlueprintModel.query.get(item.id)      # is this item itself a blueprint?
+        this_bp = BlueprintModel.query.get(item.id)
         if this_bp and this_bp.is_invented_from_id:
             src_item = EveItem.query.get(this_bp.is_invented_from_id)
-            src_name = (src_item.name if src_item
+            src_name = (src_item.display_name if src_item
                         else _bp_display_name(BlueprintModel.query.get(this_bp.is_invented_from_id)))
             invented = SimpleNamespace(
                 id=this_bp.is_invented_from_id,
@@ -175,74 +236,137 @@ def show(slug):
                 slug=src_item.slug if src_item else None,
             )
 
-    # "is involved in production of" — products whose recipe uses this item as a direct
-    # material (reciprocal of "Produced by"). Top-level keys of manufacturing_tree are the
-    # direct materials, so a row matches when str(item.id) is one of them.
+    return bp_item, bp_name, invented
+
+
+def _products_using(item: EveItem) -> list[SimpleNamespace]:
+    """Find products that consume the item as a direct material.
+
+    Args:
+        item: Material matched against the top level of each recipe tree.
+
+    Returns:
+        Linked products in name order.
+    """
     prod_bps = (BlueprintModel.query
                 .filter(BlueprintModel.manufacturing_tree[str(item.id)].isnot(None))
                 .all())
     prod_ids   = [b.produced_type_id for b in prod_bps]
     prod_items = {ei.id: ei for ei in EveItem.query.filter(EveItem.id.in_(prod_ids)).all()}
     produces = sorted(
-        (SimpleNamespace(id=ei.id, name=ei.name, slug=ei.slug)
+        (SimpleNamespace(id=ei.id, name=ei.display_name, slug=ei.slug)
          for pid in prod_ids if (ei := prod_items.get(pid))),
         key=lambda p: p.name,
     )
-    produces_more = max(0, len(produces) - MAX_RECIPROCAL)
-    produces = produces[:MAX_RECIPROCAL]
+    return produces
 
-    # "is involved in invention of" — T2 blueprints invented from this item (reciprocal of
-    # "Invented by"). Non-empty only when this item is itself a T1 blueprint.
+
+def _inventions_from(item: EveItem) -> list[SimpleNamespace]:
+    """Find the blueprints invented from the displayed item.
+
+    Args:
+        item: Source blueprint as a market item.
+
+    Returns:
+        Invention products in name order.
+    """
     inv_bps  = BlueprintModel.query.filter_by(is_invented_from_id=item.id).all()
     inv_items = {ei.id: ei
                  for ei in EveItem.query.filter(EveItem.id.in_([b.id for b in inv_bps])).all()}
-    invents = sorted(
+    return sorted(
         (SimpleNamespace(
             id=b.id,
-            name=(ei.name if (ei := inv_items.get(b.id)) else _bp_display_name(b)),
+            name=(ei.display_name if (ei := inv_items.get(b.id)) else _bp_display_name(b)),
             slug=(ei.slug if (ei := inv_items.get(b.id)) else None),
          ) for b in inv_bps),
         key=lambda v: v.name,
     )
 
-    # User-specific ownership indicators (only meaningful when logged in).
+
+def _ownership(item: EveItem, user_id: int | None) -> dict[str, bool]:
+    """Find which ownership badges apply to this item.
+
+    Args:
+        item: Item and its related blueprints to check.
+        user_id: Current character, if signed in.
+
+    Returns:
+        Ownership flags for the detail template.
+    """
     has_asset = has_blueprint = has_inv_blueprint = False
-    if current_user.is_authenticated:
+    if user_id is not None:
         has_asset = db.session.query(UserAsset.id).filter_by(
-            user_id=current_user.id, eve_item_id=item.id).first() is not None
+            user_id=user_id, eve_item_id=item.id).first() is not None
         if item.blueprint_id:
             has_blueprint = db.session.query(user_blueprints.c.id).filter_by(
-                user_id=current_user.id, blueprint_id=item.blueprint_id).first() is not None
+                user_id=user_id, blueprint_id=item.blueprint_id).first() is not None
         if item.blueprint and item.blueprint.is_invented_from_id:
             has_inv_blueprint = db.session.query(user_blueprints.c.id).filter_by(
-                user_id=current_user.id,
+                user_id=user_id,
                 blueprint_id=item.blueprint.is_invented_from_id).first() is not None
 
+    return {
+        'has_asset': has_asset,
+        'has_blueprint': has_blueprint,
+        'has_inv_blueprint': has_inv_blueprint,
+    }
+
+
+def _market_history(item: EveItem) -> list[dict[str, str | float | int | None]]:
+    """Load a year of Forge prices and volume for the item chart.
+
+    Args:
+        item: Catalog item whose market history is displayed.
+
+    Returns:
+        Daily observations ready for JSON serialization.
+    """
     cutoff = date.today() - timedelta(days=365)
     hist_rows = (MarketHistory.query
                  .filter(MarketHistory.region_id == FORGE_REGION_ID,
                          MarketHistory.type_id == item.id,
                          MarketHistory.date >= cutoff)
                  .order_by(MarketHistory.date).all())
-    history = [{'date': h.date.isoformat(), 'average': h.average, 'volume': h.volume}
+    return [{'date': h.date.isoformat(), 'average': h.average, 'volume': h.volume}
                for h in hist_rows]
 
+@bp.route('/items/<slug>')
+def show(slug: str) -> str:
+    """Render the item's market, industry, and ownership details.
+
+    Args:
+        slug: Item slug or numeric type ID from the URL.
+
+    Raises:
+        NotFound: The item does not exist.
+    """
+    item = EveItem.find_by_slug(slug)
+    if item is None:
+        abort(404)
+    user_id = current_user.id if current_user.is_authenticated else None
+    if user_id is not None:
+        _record_view(item)
+
+    jita = UniverseSystem.query.filter_by(id=JITA_SYSTEM_ID, trade_hub=True).first()
+    mfg = _manufacturing_context(item)
+    prices = _market_prices(item)
+    bp_item, bp_name, invented = _blueprint_origin(item)
+    products = _products_using(item)
+    produces_more = max(0, len(products) - MAX_RECIPROCAL)
+    produces = products[:MAX_RECIPROCAL]
+    invents = _inventions_from(item)
+    ownership = _ownership(item, user_id)
+    history = _market_history(item)
     return render_template('items/show.html',
                            item=item,
                            jita=jita,
                            mfg=mfg,
-                           jita_min_sell=jita_min_sell,
-                           jita_max_buy=jita_max_buy,
-                           universe_min_sell=universe_min_sell,
-                           universe_max_buy=universe_max_buy,
                            bp_item=bp_item,
                            bp_name=bp_name,
                            invented=invented,
                            produces=produces,
                            produces_more=produces_more,
                            invents=invents,
-                           has_asset=has_asset,
-                           has_blueprint=has_blueprint,
-                           has_inv_blueprint=has_inv_blueprint,
                            history=history,
-                           title=item.name)
+                           title=item.display_name,
+                           **prices, **ownership)

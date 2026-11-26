@@ -1,9 +1,11 @@
 import logging
-from datetime import datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
-from sqlalchemy import BigInteger, any_, literal, update, select
+from sqlalchemy import BigInteger, any_, literal, select, update
 from sqlalchemy.dialects.postgresql import ARRAY, insert
+from sqlalchemy.orm import Session
 
+from esi.download_public_orders.fetch import OrderRecord
 from evebs.extensions import db
 from evebs.models import PublicTradeOrder, SalesFinal
 
@@ -12,8 +14,20 @@ logger = logging.getLogger(__name__)
 _TOUCH_CHUNK = 10_000
 
 
-def load_snapshot_for(order_ids: set[int], session=None) -> dict[int, dict]:
-    """Return {order_id: row} for the given order_ids only."""
+type OrderValues = dict[str, int | float | str | date | datetime | bool | None]
+type PendingOrder = dict[str, OrderRecord | int]
+
+
+def load_snapshot_for(order_ids: set[int], session: Session | None = None) -> dict[int, OrderValues]:
+    """Return {order_id: row} for the given order_ids only.
+
+    Args:
+        order_ids: ESI order IDs to include in the snapshot.
+        session: Database session to use instead of the default Flask session.
+
+    Returns:
+        Existing records keyed by their ESI order ID.
+    """
     session = session or db.session
     if not order_ids:
         return {}
@@ -30,27 +44,74 @@ def load_snapshot_for(order_ids: set[int], session=None) -> dict[int, dict]:
     return {r['order_id']: dict(r) for r in rows}
 
 
+def _new_order(order: OrderRecord, hub_id: int, item_id: int, end_time: datetime) -> OrderValues:
+    """Normalize a new order into the bulk insert shape.
+
+    Args:
+        order: Raw ESI order.
+        hub_id: Local trade system.
+        item_id: Local catalog ID.
+        end_time: Order expiration calculated from the issue time and duration.
+    """
+    return {
+        'order_id': order['order_id'],
+        'universe_system_id': hub_id,
+        'eve_item_id': item_id,
+        'is_buy_order': order.get('is_buy_order', False),
+        'end_time': end_time,
+        'price': order['price'],
+        'range': order.get('range', 'station'),
+        'volume_remain': order['volume_remain'],
+        'volume_total': order.get('volume_total', order['volume_remain']),
+        'min_volume': order.get('min_volume', 1),
+        'location_id': order.get('location_id'),
+        'touched': True,
+    }
+
+
+def _sale_from_update(
+    entry: PendingOrder, previous: OrderValues, day: date,
+) -> OrderValues | None:
+    """Capture the sold units when a sell order's remaining volume decreases.
+
+    Args:
+        entry: New ESI order and its catalog and system IDs.
+        previous: Stored order values before the update.
+        day: Trading day assigned to the inferred sale.
+    """
+    order = entry['order_data']
+    sold = previous['volume_remain'] - order['volume_remain']
+    if order.get('is_buy_order') or sold <= 0:
+        return None
+    return {
+        'day': day,
+        'universe_system_id': entry['hub_id'],
+        'eve_item_id': entry['item_id'],
+        'volume': sold,
+        'price': order['price'],
+        'order_id': order['order_id'],
+    }
+
+
 def classify_orders(
-    pending: list[dict],
-    snapshot: dict[int, dict],
-) -> tuple[list[dict], list[dict], list[dict], list[int], list[dict]]:
-    """Split pending ESI orders into DB operation buckets.
+    pending: list[PendingOrder],
+    snapshot: dict[int, OrderValues],
+) -> tuple[list[OrderValues], list[OrderValues], list[OrderValues], list[int], list[OrderValues]]:
+    """Classify orders for bulk writes and detect completed sales.
 
-    pending items: {'order_data': ..., 'hub_id': ..., 'item_id': ...}
+    Args:
+        pending: Orders matched with local items and hubs.
+        snapshot: Current database values for those ESI order IDs.
 
-    Returns (to_insert, full_updates, loc_fills, touch_only_pks, sales_finals):
-      to_insert       — dicts for new rows (bulk INSERT)
-      full_updates    — {id, volume_remain, price, end_time, location_id, touched}
-      loc_fills       — {id, location_id, touched} for unchanged rows needing location set
-      touch_only_pks  — internal PKs for unchanged rows needing only touched=True
-      sales_finals    — dicts for SalesFinal bulk INSERT
+    Returns:
+        Inserts, full updates, location updates, touched IDs, and sale records.
     """
     to_insert      = []
     full_updates   = []
     loc_fills      = []
     touch_only_pks = []
     sales_finals   = []
-    now_date       = datetime.utcnow().date()
+    now_date       = datetime.now(UTC).date()
 
     for entry in pending:
         od       = entry['order_data']
@@ -65,43 +126,16 @@ def classify_orders(
 
         ex = snapshot.get(order_id)
         if ex is None:
-            to_insert.append({
-                'order_id':      order_id,
-                'universe_system_id': hub_id,
-                'eve_item_id':   item_id,
-                'is_buy_order':  od.get('is_buy_order', False),
-                'end_time':      end_time,
-                'price':         price,
-                'range':         od.get('range', 'station'),
-                'volume_remain': vol,
-                'volume_total':  od.get('volume_total', vol),
-                'min_volume':    od.get('min_volume', 1),
-                'location_id':   loc,
-                'touched':       True,
-            })
+            to_insert.append(_new_order(od, hub_id, item_id, end_time))
         else:
-            changed = (
-                ex['volume_remain'] != vol
-                or ex['price'] != price
-                or ex['end_time'] != end_time
-            )
+            changed = (ex['volume_remain'], ex['price'], ex['end_time']) != (vol, price, end_time)
             if changed:
-                if not od.get('is_buy_order') and ex['volume_remain'] > vol:
-                    sales_finals.append({
-                        'day':          now_date,
-                        'universe_system_id': hub_id,
-                        'eve_item_id':  item_id,
-                        'volume':       ex['volume_remain'] - vol,
-                        'price':        price,
-                        'order_id':     order_id,
-                    })
+                sale = _sale_from_update(entry, ex, now_date)
+                if sale is not None:
+                    sales_finals.append(sale)
                 full_updates.append({
-                    'id':            ex['id'],
-                    'volume_remain': vol,
-                    'price':         price,
-                    'end_time':      end_time,
-                    'location_id':   ex['location_id'] or loc,
-                    'touched':       True,
+                    'id': ex['id'], 'volume_remain': vol, 'price': price, 'end_time': end_time,
+                    'location_id': ex['location_id'] or loc, 'touched': True,
                 })
             elif ex['location_id'] is None and loc is not None:
                 loc_fills.append({'id': ex['id'], 'location_id': loc, 'touched': True})
@@ -112,14 +146,23 @@ def classify_orders(
 
 
 def apply_batch(
-    to_insert:      list[dict],
-    full_updates:   list[dict],
-    loc_fills:      list[dict],
+    to_insert:      list[OrderValues],
+    full_updates:   list[OrderValues],
+    loc_fills:      list[OrderValues],
     touch_only_pks: list[int],
-    sales_finals:   list[dict],
-    session=None,
+    sales_finals:   list[OrderValues],
+    session: Session | None = None,
 ) -> None:
-    """Execute all bulk DB operations for one classified batch."""
+    """Execute all bulk DB operations for one classified batch.
+
+    Args:
+        to_insert: New public orders for bulk insertion.
+        full_updates: Updates to quantities, pricing, and locations.
+        loc_fills: Updates that populate a missing order location.
+        touch_only_pks: Database IDs that only need a refreshed touched flag.
+        sales_finals: Completed sales inferred from reduced order quantities.
+        session: Database session to use instead of the default Flask session.
+    """
     session = session or db.session
     if to_insert:
         session.execute(
@@ -141,11 +184,18 @@ def apply_batch(
         session.execute(insert(SalesFinal), sales_finals)
 
 
-def record_sold_out_orders(now: datetime, session=None) -> int:
+def record_sold_out_orders(now: datetime, session: Session | None = None) -> int:
     """Bulk-insert SalesFinal for untouched sell orders that vanished before expiry.
 
     Orders still within their end_time that ESI no longer returns were bought out.
     Orders past their end_time simply expired — no sale occurred.
+
+    Args:
+        now: Refresh timestamp used to decide which orders have expired.
+        session: Database session to use instead of the default Flask session.
+
+    Returns:
+        Number of completed sales recorded.
     """
     session = session or db.session
     rows = session.execute(

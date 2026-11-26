@@ -17,6 +17,8 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import psycopg
+from alembic import command
+from alembic.config import Config as AlembicConfig
 from psycopg import sql
 
 parser = argparse.ArgumentParser(description="Create DB user/database and initialise schema.")
@@ -58,7 +60,6 @@ if host:
         autocommit=True,
     ) as conn:
         with conn.cursor() as cur:
-            # Create user if not exists
             cur.execute(
                 "SELECT 1 FROM pg_roles WHERE rolname = %s", (db_user,)
             )
@@ -73,24 +74,22 @@ if host:
             else:
                 print(f"  User '{db_user}' already exists.")
 
-            # Create database if not exists
             cur.execute(
                 "SELECT 1 FROM pg_database WHERE datname = %s", (db_name,)
             )
             if cur.fetchone() is None:
                 cur.execute(
-                    f'CREATE DATABASE "{db_name}" OWNER {db_user}'
+                    sql.SQL('CREATE DATABASE {} OWNER {}').format(sql.Identifier(db_name), sql.Identifier(db_user))
                 )
                 print(f"  Database '{db_name}' created.")
             else:
                 print(f"  Database '{db_name}' already exists.")
 
             cur.execute(
-                f'GRANT ALL PRIVILEGES ON DATABASE "{db_name}" TO {db_user}'
+                sql.SQL('GRANT ALL PRIVILEGES ON DATABASE {} TO {}').format(
+                    sql.Identifier(db_name), sql.Identifier(db_user),
+                )
             )
-
-from alembic.config import Config as AlembicConfig
-from alembic import command
 
 _project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.environ['ALEMBIC_DB_URL'] = Config.SQLALCHEMY_DATABASE_URI

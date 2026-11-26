@@ -3,22 +3,43 @@ import logging
 import os
 import random
 import string
-from datetime import datetime
+from datetime import UTC, datetime
 
 from esi.client import EsiClient
+from esi.errors import EsiError
 from evebs.extensions import db
-from evebs.models import Blueprint, UserAsset, EveItem, UniverseStation, UniverseStructure, UnknownStructure
+from evebs.models import (
+    Blueprint,
+    EveItem,
+    UniverseStation,
+    UniverseStructure,
+    UnknownStructure,
+    User,
+    UserAsset,
+)
 from evebs.models.tables.associations import user_blueprints
 
+type AssetRecord = dict[str, int | str | bool | None]
+type BlueprintActivity = dict[str, bool | list[int]]
 
-def _random_name():
+
+def _random_name() -> str:
+    """Make a short temporary label for an unresolved player structure."""
     letters = ''.join(random.choices(string.ascii_uppercase, k=2))
     digits  = ''.join(random.choices(string.digits, k=3))
     return f'{letters}-{digits}'
 
 
-def _resolve_root_location(asset, index_by_id):
-    """Walk up the item-in-container chain until we reach a station or structure."""
+def _resolve_root_location(asset: AssetRecord, index_by_id: dict[int, AssetRecord]) -> AssetRecord:
+    """Walk up the item-in-container chain until we reach a station or structure.
+
+    Args:
+        asset: ESI asset being traced to its physical location.
+        index_by_id: Downloaded assets keyed by the ESI item identity.
+
+    Returns:
+        The last reachable asset record, even for incomplete or cyclic data.
+    """
     seen = set()
     while asset.get('location_type') == 'item':
         parent_id = asset.get('location_id')
@@ -36,7 +57,7 @@ STRUCTURE_ID_MIN = 1_000_000_000_000  # NPC stations ~60M, player structures 1T+
 _BLUEPRINTS_FILE = os.path.join(os.path.dirname(__file__), '..', 'data', 'eve_static_data', 'blueprints.jsonl')
 
 
-def _load_blueprint_activities():
+def _load_blueprint_activities() -> tuple[dict[int, BlueprintActivity], dict[int, int]]:
     """Return (activities, bp_to_produced).
 
     activities:     {blueprintTypeID: {can_copy, invention_products: [blueprintTypeID, ...]}}
@@ -72,13 +93,16 @@ def _load_blueprint_activities():
 _INVENT_PRIORITY = {'invent': 2, 'copy_invent': 1}
 
 
-def _compute_potentials(real_bpo_ids, real_bpc_ids, activities):
-    """Pure BFS over blueprint activities. Returns {eve_item_id: potential_type}.
+def _compute_potentials(real_bpo_ids: set[int], real_bpc_ids: set[int], activities: dict[int, BlueprintActivity]) -> dict[int, str]:
+    """Find copy and invention candidates by traversing reachable recipes.
 
-    Potential types:
-    - 'copy':        user has BPO but no BPC; blueprint can be copied
-    - 'invent':      can be invented; user already has a BPC (real or itself invented)
-    - 'copy_invent': can be invented but user must copy a BPO first
+    Args:
+        real_bpo_ids: Type IDs of owned original blueprints.
+        real_bpc_ids: Type IDs of owned blueprint copies.
+        activities: Copy and invention options keyed by blueprint type ID.
+
+    Returns:
+        Potential activities keyed by blueprint type ID.
     """
     real_all_ids = real_bpo_ids | real_bpc_ids
     potentials = {}
@@ -118,7 +142,14 @@ def _compute_potentials(real_bpo_ids, real_bpc_ids, activities):
     return potentials
 
 
-def _generate_potential_assets(user, activities, bp_to_produced):
+def _generate_potential_assets(user: User, activities: dict[int, BlueprintActivity], bp_to_produced: dict[int, int]) -> None:
+    """Persist the derived copy and invention options for a character.
+
+    Args:
+        user: Character whose authenticated ESI data is refreshed.
+        activities: Copy and invention options keyed by blueprint type ID.
+        bp_to_produced: Manufactured item type keyed by blueprint type ID.
+    """
     db.session.query(UserAsset).filter_by(user_id=user.id, is_potential=True).delete()
 
     real = db.session.query(UserAsset).filter_by(user_id=user.id, is_potential=False).all()
@@ -146,7 +177,12 @@ def _generate_potential_assets(user, activities, bp_to_produced):
 
 
 class DownloadMyAssets:
-    def update(self, user):
+    def update(self, user: User) -> None:
+        """Replace the character's asset snapshot and update blueprint ownership.
+
+        Args:
+            user: Character whose authenticated ESI data is refreshed.
+        """
         if user.locked:
             logger.debug('%s is locked. Skipping.', user.name)
             return
@@ -162,60 +198,91 @@ class DownloadMyAssets:
         db.session.flush()
 
         for asset in pages:
-            type_id = asset.get('type_id')
-            qty = asset.get('quantity', 1)
-            location_flag = asset.get('location_flag')
-            location_type = asset.get('location_type')
-            esi_item_id = asset.get('item_id')
-            is_blueprint_copy = asset.get('is_blueprint_copy', False)
-            parent_esi_item_id = (
-                asset.get('location_id') if location_type == 'item' else None
-            )
-
-            eve_item_id = EveItem.to_eve_item_id(type_id)
-            if not eve_item_id:
-                continue
-
-            root = _resolve_root_location(asset, index_by_id)
-            location_id = root.get('location_id')
-
-            station_id = None
-            structure_id = None
-
-            if location_id:
-                if location_id >= STRUCTURE_ID_MIN:
-                    structure_id = self._resolve_structure(location_id)
-                else:
-                    station_id = self._resolve_station(location_id)
-
-            bpc = UserAsset.query.filter_by(
-                user_id=user.id, esi_item_id=esi_item_id
-            ).first()
-            if bpc:
-                bpc.quantity = qty
-                bpc.universe_station_id = station_id
-                bpc.universe_structure_id = structure_id
-                bpc.location_flag = location_flag
-                bpc.location_type = location_type
-                bpc.parent_esi_item_id = parent_esi_item_id
-                bpc.is_blueprint_copy = is_blueprint_copy
-                bpc.touched = True
-            else:
-                bpc = UserAsset(
-                    user_id=user.id, eve_item_id=eve_item_id,
-                    esi_item_id=esi_item_id,
-                    parent_esi_item_id=parent_esi_item_id,
-                    is_blueprint_copy=is_blueprint_copy,
-                    quantity=qty, universe_station_id=station_id,
-                    universe_structure_id=structure_id,
-                    location_flag=location_flag, location_type=location_type,
-                    touched=True,
-                )
-                db.session.add(bpc)
+            self._store_asset(user.id, asset, index_by_id)
 
         UserAsset.query.filter_by(user_id=user.id, touched=False).delete()
+        self._sync_blueprints(user, pages)
+        user.download_assets_running = False
+        user.last_assets_download = datetime.now(UTC).replace(tzinfo=None)
+        db.session.commit()
 
-        # Sync owned blueprints and compute invention potentials from the same ESI page data.
+    def _store_asset(
+        self, user_id: int, asset: AssetRecord, index_by_id: dict[int, AssetRecord],
+    ) -> None:
+        """Update inventory data and resolve the asset's physical location.
+
+        Args:
+            user_id: Character who owns the asset.
+            asset: Single asset from ESI.
+            index_by_id: Downloaded assets indexed for container traversal.
+        """
+        type_id = asset.get('type_id')
+        qty = asset.get('quantity', 1)
+        location_flag = asset.get('location_flag')
+        location_type = asset.get('location_type')
+        esi_item_id = asset.get('item_id')
+        is_blueprint_copy = asset.get('is_blueprint_copy', False)
+        parent_esi_item_id = (
+            asset.get('location_id') if location_type == 'item' else None
+        )
+
+        eve_item_id = EveItem.to_eve_item_id(type_id)
+        if not eve_item_id:
+            return
+
+        station_id, structure_id = self._asset_location(asset, index_by_id)
+
+        bpc = UserAsset.query.filter_by(
+            user_id=user_id, esi_item_id=esi_item_id
+        ).first()
+        if bpc:
+            bpc.quantity = qty
+            bpc.universe_station_id = station_id
+            bpc.universe_structure_id = structure_id
+            bpc.location_flag = location_flag
+            bpc.location_type = location_type
+            bpc.parent_esi_item_id = parent_esi_item_id
+            bpc.is_blueprint_copy = is_blueprint_copy
+            bpc.touched = True
+        else:
+            bpc = UserAsset(
+                user_id=user_id, eve_item_id=eve_item_id,
+                esi_item_id=esi_item_id,
+                parent_esi_item_id=parent_esi_item_id,
+                is_blueprint_copy=is_blueprint_copy,
+                quantity=qty, universe_station_id=station_id,
+                universe_structure_id=structure_id,
+                location_flag=location_flag, location_type=location_type,
+                touched=True,
+            )
+            db.session.add(bpc)
+
+    def _asset_location(
+        self, asset: AssetRecord, index_by_id: dict[int, AssetRecord],
+    ) -> tuple[int | None, int | None]:
+        """Resolve the station or player structure that contains an asset.
+
+        Args:
+            asset: Asset which may itself be inside a container.
+            index_by_id: Full snapshot used to traverse container IDs.
+
+        Returns:
+            The resolved station and structure type IDs in that order.
+        """
+        location_id = _resolve_root_location(asset, index_by_id).get('location_id')
+        if not isinstance(location_id, int) or location_id <= 0:
+            return None, None
+        if location_id >= STRUCTURE_ID_MIN:
+            return None, self._resolve_structure(location_id)
+        return self._resolve_station(location_id), None
+
+    def _sync_blueprints(self, user: User, pages: list[AssetRecord]) -> None:
+        """Replace owned blueprint links and update copy and invention candidates.
+
+        Args:
+            user: Character who owns the blueprints.
+            pages: Full asset payload used for the inventory update.
+        """
         known = {bp.id for bp in Blueprint.query.all()}
         bp_ids = list({a['type_id'] for a in pages if a.get('type_id') in known})
 
@@ -229,13 +296,15 @@ class DownloadMyAssets:
 
         activities, bp_to_produced = _load_blueprint_activities()
         _generate_potential_assets(user, activities, bp_to_produced)
-        user.last_blueprints_download = datetime.utcnow()
+        user.last_blueprints_download = datetime.now(UTC).replace(tzinfo=None)
 
-        user.download_assets_running = False
-        user.last_assets_download = datetime.utcnow()
-        db.session.commit()
 
-    def _resolve_structure(self, location_id):
+    def _resolve_structure(self, location_id: int) -> int:
+        """Record a placeholder for an unknown player structure.
+
+        Args:
+            location_id: ESI identifier for the station or structure.
+        """
         if db.session.get(UniverseStructure, location_id):
             return location_id
         if not db.session.get(UnknownStructure, location_id):
@@ -244,7 +313,15 @@ class DownloadMyAssets:
             logger.debug('Created UnknownStructure %s — run DownloadUniverseStructures to resolve it', location_id)
         return location_id
 
-    def _resolve_station(self, location_id):
+    def _resolve_station(self, location_id: int) -> int | None:
+        """Resolve and cache an NPC station using ESI when needed.
+
+        Args:
+            location_id: ESI identifier for the station or structure.
+
+        Returns:
+            The station ID, or no station if ESI could not resolve it.
+        """
         station = db.session.get(UniverseStation, location_id)
         if station:
             return station.id
@@ -252,8 +329,8 @@ class DownloadMyAssets:
         client = EsiClient(f'universe/stations/{location_id}/')
         try:
             data = client.get_page()
-        except Exception as e:
-            logger.error('Failed to fetch station %s: %s', location_id, e)
+        except EsiError as error:
+            logger.error('Failed to fetch station %s: %s', location_id, error)
             return None
 
         if not data:

@@ -7,9 +7,8 @@ Create Date: 2026-06-05 21:03:50.553254
 """
 from typing import Sequence, Union
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision: str = '0f8b44b4b0b0'
 down_revision: Union[str, None] = 'fafa255d0c13'
@@ -71,9 +70,11 @@ JOIN jita_market_analytics jma_prod ON jma_prod.id = mc.produced_type_id
 
 
 def upgrade() -> None:
+    """Fix user_industry_costs view null handling."""
     op.execute(sa.text("DROP VIEW IF EXISTS user_industry_costs"))
     op.execute(sa.text(_VIEW_SQL))
 
 
 def downgrade() -> None:
+    """Restore the table and view definitions expected by the previous revision."""
     op.execute(sa.text("DROP VIEW IF EXISTS user_industry_costs"))

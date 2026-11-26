@@ -1,4 +1,8 @@
+from __future__ import annotations
+
 from datetime import datetime
+
+from flask_sqlalchemy.query import Query
 
 from evebs.extensions import db
 
@@ -16,13 +20,16 @@ class MarketGroup(db.Model):
     eve_items = db.relationship('EveItem', back_populates='market_group')
 
     @classmethod
-    def roots(cls):
+    def roots(cls) -> Query[MarketGroup]:
+        """Query top-level groups in display order."""
         return cls.query.filter_by(parent_id=None).order_by(cls.name)
 
-    def is_leaf(self):
+    def is_leaf(self) -> bool:
+        """Determine whether the group can display item checkboxes directly."""
         return len(self.children) == 0
 
-    def ancestors(self):
+    def ancestors(self) -> list[MarketGroup]:
+        """Build the breadcrumb path from the root to this group’s parent."""
         result = []
         current = self.parent
         while current:

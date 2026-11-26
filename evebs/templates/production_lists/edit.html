@@ -1,18 +1,18 @@
 {% extends 'base.html' %}
 {% block content %}
-<h2>Production list <span class="badge bg-secondary">{{ production_lists | length }}</span></h2>
-<p class="text-muted small mb-3">Items you plan to manufacture and how many runs to produce — drives the Components to buy list.</p>
+<h2>Liste de production <span class="badge bg-secondary">{{ production_lists | length }}</span></h2>
+<p class="text-muted small mb-3">Objets à fabriquer et nombre de cycles prévus. La liste des composants à acheter est calculée à partir de ces quantités.</p>
 <form action="{{ url_for('production_lists.update') }}" method="post">
   <table class="table">
     <tr>
-      <th>Item</th>
-      <th>Trade hub</th>
-      <th>Runs</th>
+      <th>Objet</th>
+      <th>Place de marché</th>
+      <th>Cycles</th>
       <th></th>
     </tr>
     {% for pl in production_lists %}
     <tr>
-      <td><a href="{{ url_for('items.show', slug=pl.eve_item.slug or pl.eve_item.id) }}">{{ pl.eve_item.name }}</a></td>
+      <td><a href="{{ url_for('items.show', slug=pl.eve_item.slug or pl.eve_item.id) }}">{{ pl.eve_item.display_name }}</a></td>
       <td>{{ pl.universe_system.name }}</td>
       <td>
         <input type="number" name="runs_count_{{ pl.id }}" value="{{ pl.runs_count or 0 }}"
@@ -27,15 +27,15 @@
       </td>
     </tr>
     {% else %}
-    <tr><td colspan="4" class="text-center text-muted">Production list is empty.</td></tr>
+    <tr><td colspan="4" class="text-center text-muted">La liste de production est vide.</td></tr>
     {% endfor %}
   </table>
   {% if production_lists %}
   <div class="d-flex gap-2">
-    <button type="submit" class="btn btn-primary">Save runs</button>
+    <button type="submit" class="btn btn-primary">Enregistrer les cycles</button>
     <form action="{{ url_for('production_lists.clear_all') }}" method="post"
-          onsubmit="return confirm('Delete all entries?')">
-      <button type="submit" class="btn btn-outline-danger">Delete all</button>
+          onsubmit="return confirm('Supprimer toutes les entrées ?')">
+      <button type="submit" class="btn btn-outline-danger">Tout supprimer</button>
     </form>
   </div>
   {% endif %}

@@ -1,14 +1,19 @@
 """Tests for download_market_histories — ESI HTTP mocked, real DB. Stores exact daily
 history records from markets/{region}/history into market_histories."""
+from collections.abc import Callable
 from datetime import date
-from unittest.mock import patch, MagicMock
+from unittest.mock import MagicMock, patch
 
-from esi.download_market_histories import download_market_histories, FORGE_REGION_ID
+from flask_sqlalchemy import SQLAlchemy
+
+from esi.download_market_histories import FORGE_REGION_ID, download_market_histories
+from esi.esi_client import JSONValue
 from evebs.models import MarketHistory
 from tests.factories import make_universe_region
 
 
-def _history():
+def _history() -> list[dict[str, JSONValue]]:
+    """History for the test fixture."""
     return [
         {'date': '2026-06-01', 'average': 10.0, 'highest': 12.0, 'lowest': 8.0,
          'order_count': 42, 'volume': 1000},
@@ -17,8 +22,10 @@ def _history():
     ]
 
 
-def _fake_get(type_ids, history):
-    def fake_get(url, **kwargs):
+def _fake_get(type_ids: list[int], history: list[dict[str, JSONValue]]) -> Callable[..., MagicMock]:
+    """Fake get for the test fixture."""
+    def fake_get(url: str, **kwargs: object) -> MagicMock:
+        """Fake get for the test fixture."""
         r = MagicMock()
         r.ok = True
         r.headers = {'x-pages': '1'}
@@ -32,46 +39,50 @@ def _fake_get(type_ids, history):
     return fake_get
 
 
-class TestDownloadMarketHistories:
-    def test_stores_exact_history_records(self, db):
-        make_universe_region(db, region_id=10000043, name='Domain')
-        db.session.commit()
+def test_stores_exact_history_records(db: SQLAlchemy) -> None:
+    """Cover stores exact history records."""
+    make_universe_region(db, region_id=10000043, name='Domain')
+    db.session.commit()
 
-        with patch('esi.client.requests.get', side_effect=_fake_get([35], _history())):
-            summary = download_market_histories()
+    with patch('esi.client.requests.get', side_effect=_fake_get([35], _history())):
+        summary = download_market_histories()
 
-        rows = MarketHistory.query.order_by(MarketHistory.date).all()
-        assert len(rows) == 2
-        assert summary['records'] == 2
+    rows = MarketHistory.query.order_by(MarketHistory.date).all()
+    assert len(rows) == 2
+    assert summary['records'] == 2
 
-        first = rows[0]
-        assert first.region_id == 10000043
-        assert first.type_id == 35
-        assert first.date == date(2026, 6, 1)
-        assert first.average == 10.0
-        assert first.highest == 12.0
-        assert first.lowest == 8.0
-        assert first.order_count == 42
-        assert first.volume == 1000
+    first = rows[0]
+    assert first.region_id == 10000043
+    assert first.type_id == 35
+    assert first.date == date(2026, 6, 1)
+    assert first.average == 10.0
+    assert first.highest == 12.0
+    assert first.lowest == 8.0
+    assert first.order_count == 42
+    assert first.volume == 1000
 
-    def test_forge_only_restricts_to_forge_region(self, db):
-        make_universe_region(db, region_id=FORGE_REGION_ID, name='The Forge')
-        make_universe_region(db, region_id=10000043, name='Domain')
-        db.session.commit()
 
-        with patch('esi.client.requests.get', side_effect=_fake_get([35], _history())):
-            download_market_histories(forge_only=True)
+def test_forge_only_restricts_to_forge_region(db: SQLAlchemy) -> None:
+    """Cover forge only restricts to forge region."""
+    make_universe_region(db, region_id=FORGE_REGION_ID, name='The Forge')
+    make_universe_region(db, region_id=10000043, name='Domain')
+    db.session.commit()
 
-        region_ids = {r.region_id for r in MarketHistory.query.all()}
-        assert region_ids == {FORGE_REGION_ID}
+    with patch('esi.client.requests.get', side_effect=_fake_get([35], _history())):
+        download_market_histories(forge_only=True)
 
-    def test_idempotent_skips_existing_days(self, db):
-        make_universe_region(db, region_id=10000043, name='Domain')
-        db.session.commit()
+    region_ids = {r.region_id for r in MarketHistory.query.all()}
+    assert region_ids == {FORGE_REGION_ID}
 
-        with patch('esi.client.requests.get', side_effect=_fake_get([35], _history())):
-            download_market_histories()
-            download_market_histories()   # second run — same (region, type, date) rows
 
-        # on_conflict_do_nothing on (region_id, type_id, date) — no duplicates, no error.
-        assert MarketHistory.query.count() == 2
+def test_idempotent_skips_existing_days(db: SQLAlchemy) -> None:
+    """Cover idempotent skips existing days."""
+    make_universe_region(db, region_id=10000043, name='Domain')
+    db.session.commit()
+
+    with patch('esi.client.requests.get', side_effect=_fake_get([35], _history())):
+        download_market_histories()
+        download_market_histories()   # second run — same (region, type, date) rows
+
+    # on_conflict_do_nothing on (region_id, type_id, date) — no duplicates, no error.
+    assert MarketHistory.query.count() == 2

@@ -1,16 +1,17 @@
 {% extends 'base.html' %}
 {% block content %}
-<h2>Trade routes</h2>
+{% set localized_names = catalog_labels(routes | map(attribute='eve_item_id')) %}
+<h2>Routes commerciales</h2>
 <p class="text-muted small mb-3">
-  Buy at a hub's lowest sell price, haul one {{ cargo_m3 | int }} m³ cargo hold to another of your
-  <a href="{{ url_for('users.trade_hubs') }}">selected trade hubs</a>, then exit by filling a
-  <strong>buy order</strong> (instant sale) or placing a <strong>sell order</strong>. Profit uses your
-  <a href="{{ url_for('users.industry_modifications') }}">sales tax settings</a>. Ranked by total profit per trip.
+  Achetez au prix de vente le plus bas et transportez une soute de {{ cargo_m3 | int }} m³ vers une autre de vos
+  <a href="{{ url_for('users.trade_hubs') }}">places de marché sélectionnées</a>, puis concluez la vente en acceptant un
+  <strong>ordre d’achat</strong> (vente immédiate) ou en plaçant un <strong>ordre de vente</strong>. Le bénéfice tient compte de vos
+  <a href="{{ url_for('users.industry_modifications') }}">paramètres fiscaux sur les ventes</a>. Les routes sont classées par bénéfice total par trajet.
 </p>
 
 {% if hub_count < 2 %}
 <div class="alert alert-info">
-  Select at least two <a href="{{ url_for('users.trade_hubs') }}">trade hubs</a> to find routes between them.
+  Sélectionnez au moins deux <a href="{{ url_for('users.trade_hubs') }}">places de marché</a> pour trouver des routes entre elles.
 </div>
 {% else %}
 <form method="get" class="row g-2 align-items-center mb-3">
@@ -19,28 +20,28 @@
   </div>
   <div class="col-auto">
     <select id="route" name="route" class="form-select form-select-sm" onchange="this.form.submit()">
-      <option value="">All routes</option>
+      <option value="">Toutes les routes</option>
       {% for opt in route_options %}
       <option value="{{ opt.value }}"{% if opt.value == selected_route %} selected{% endif %}>{{ opt.label }}</option>
       {% endfor %}
     </select>
   </div>
-  <noscript><div class="col-auto"><button type="submit" class="btn btn-sm btn-primary">Apply</button></div></noscript>
+  <noscript><div class="col-auto"><button type="submit" class="btn btn-sm btn-primary">Appliquer</button></div></noscript>
 </form>
 <div class="table-responsive-md">
   <table class="table table-hover table-sm">
     <tr>
-      <th class="text-center">Save</th>
-      <th>Item</th>
-      <th>From</th>
-      <th class="text-end">Buy @</th>
-      <th>To</th>
-      <th class="text-end">Sell @</th>
-      <th class="text-center">Exit</th>
-      <th class="text-end" data-bs-toggle="tooltip" title="Avg units sold per day at the destination over the last 30 days">Dst daily sold</th>
-      <th class="text-end">Qty</th>
-      <th class="text-end">Profit / unit</th>
-      <th class="text-end">Total profit</th>
+      <th class="text-center">Enregistrer</th>
+      <th>Objet</th>
+      <th>Départ</th>
+      <th class="text-end">Achat à</th>
+      <th>Destination</th>
+      <th class="text-end">Vente à</th>
+      <th class="text-center">Mode de vente</th>
+      <th class="text-end" data-bs-toggle="tooltip" title="Quantité moyenne vendue quotidiennement à destination sur les 30 derniers jours">Ventes quotidiennes à destination</th>
+      <th class="text-end">Qté</th>
+      <th class="text-end">Bénéfice / unité</th>
+      <th class="text-end">Bénéfice total</th>
     </tr>
     {% for r in routes %}
     <tr>
@@ -51,7 +52,7 @@
                data-qty="{{ r.qty | int }}"
                {% if (r.eve_item_id, r.src_hub_id, r.dst_hub_id) in saved_keys %}checked{% endif %}>
       </td>
-      <td><a href="{{ url_for('items.show', slug=r.item_slug or r.eve_item_id) }}">{{ r.item_name }}</a></td>
+      <td><a href="{{ url_for('items.show', slug=r.item_slug or r.eve_item_id) }}">{{ localized_names.get(r.eve_item_id, r.item_name) }}</a></td>
       <td>
         <a href="{{ url_for('market_data.trade_hub_detail', item_id=r.eve_item_id, trade_hub_id=r.src_hub_id) }}"
            class="text-decoration-none">{{ hubs.get(r.src_hub_id, r.src_hub_id) }}</a>
@@ -70,9 +71,9 @@
       </td>
       <td class="text-center">
         {% if r.exit_type == 'buy' %}
-        <span class="badge bg-success">Buy order</span>
+        <span class="badge bg-success">Ordre d’achat</span>
         {% else %}
-        <span class="badge bg-primary">Sell order</span>
+        <span class="badge bg-primary">Ordre de vente</span>
         {% endif %}
       </td>
       <td class="text-end">{{ r.daily_sold | int }}</td>
@@ -81,7 +82,7 @@
       <td class="text-end fw-semibold">{{ r.total_profit | isk }}</td>
     </tr>
     {% else %}
-    <tr><td colspan="11" class="text-center text-muted">No profitable trade routes.</td></tr>
+    <tr><td colspan="11" class="text-center text-muted">Aucune route commerciale rentable.</td></tr>
     {% endfor %}
   </table>
 </div>
@@ -104,8 +105,8 @@ document.querySelectorAll('.save-route').forEach(function(cb) {
           + '&dst_hub_id=' + encodeURIComponent(cb.dataset.dst)
           + '&qty=' + encodeURIComponent(qty)
           + '&check_state=' + encodeURIComponent(cb.checked)
-    }).then(function(r) { if (!r.ok) { cb.checked = !cb.checked; alert('Save failed.'); } })
-      .catch(function() { cb.checked = !cb.checked; alert('Save failed.'); });
+    }).then(function(r) { if (!r.ok) { cb.checked = !cb.checked; alert('L’enregistrement a échoué.'); } })
+      .catch(function() { cb.checked = !cb.checked; alert('L’enregistrement a échoué.'); });
   });
 });
 </script>

@@ -37,10 +37,9 @@ Create Date: 2026-06-05 19:53:55.059320
 import json
 from typing import Sequence, Union
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 from sqlalchemy.dialects import postgresql
-
 
 revision: str = 'c5cdf79f0952'
 down_revision: Union[str, None] = 'cb2263e81cf3'
@@ -61,6 +60,7 @@ _DEFAULT = {
 def upgrade() -> None:
     # server_default ensures existing rows are backfilled immediately;
     # new rows created via the ORM use the Python-level default in user.py.
+    """Add industry_taxes JSONB column to users."""
     op.add_column('users', sa.Column(
         'industry_taxes',
         postgresql.JSONB(),
@@ -70,4 +70,5 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    """Restore the table and view definitions expected by the previous revision."""
     op.drop_column('users', 'industry_taxes')

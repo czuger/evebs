@@ -1,27 +1,28 @@
 {% extends 'base.html' %}
 {% block content %}
+{% set localized_names = catalog_labels(blueprints | map(attribute='produced_type_id')) %}
 <div class="d-flex align-items-center gap-3 mb-3">
-  <h5 class="mb-0">My blueprints <span class="badge bg-secondary">{{ total }}</span></h5>
+  <h5 class="mb-0">Mes plans <span class="badge bg-secondary">{{ total }}</span></h5>
   <form method="get" action="" class="d-flex align-items-center gap-2 ms-auto">
-    <label for="group-select" class="text-muted small mb-0">Group</label>
+    <label for="group-select" class="text-muted small mb-0">Groupe</label>
     <select id="group-select" name="group" class="form-select form-select-sm" style="width:auto"
             onchange="this.form.submit()">
-      <option value="">All</option>
+      <option value="">Tous</option>
       {% for g in groups %}
       <option value="{{ g }}" {% if g == selected_group %}selected{% endif %}>{{ g }}</option>
       {% endfor %}
     </select>
   </form>
 </div>
-<p class="text-muted small mb-3">Blueprints and reaction formulas owned by your character, synced from ESI. Used to filter the Jita manufacturing and Jita reactions screens.</p>
+<p class="text-muted small mb-3">Plans et formules de réaction possédés par votre personnage, synchronisés via ESI. Ils servent à filtrer la fabrication et les réactions à Jita.</p>
 <div class="table-responsive-md">
   <table class="table table-hover table-sm">
     <thead>
       <tr>
         <th></th>
-        <th>Blueprint</th>
-        <th>Produced item</th>
-        <th>Invented from</th>
+        <th>Plan de construction</th>
+        <th>Objet produit</th>
+        <th>Inventé à partir de</th>
       </tr>
     </thead>
     <tbody>
@@ -30,7 +31,7 @@
         <td style="width:36px"><img src="https://images.evetech.net/types/{{ bp.blueprint_id }}/bp" width="32" height="32" alt=""></td>
         <td>{{ bp.blueprint_name }}</td>
         <td>
-          <a href="{{ url_for('items.show', slug=bp.item_slug or bp.produced_type_id) }}">{{ bp.item_name }}</a>
+          <a href="{{ url_for('items.show', slug=bp.item_slug or bp.produced_type_id) }}">{{ localized_names.get(bp.produced_type_id, bp.item_name) }}</a>
         </td>
         <td>
           {% if bp.invented_from_name %}
@@ -39,7 +40,7 @@
         </td>
       </tr>
     {% else %}
-      <tr><td colspan="4" class="text-center text-muted">No blueprints — sync your assets to populate this list.</td></tr>
+      <tr><td colspan="4" class="text-center text-muted">Aucun plan. Synchronisez vos biens pour renseigner la liste.</td></tr>
     {% endfor %}
     </tbody>
   </table>

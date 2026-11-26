@@ -1,8 +1,10 @@
 from types import SimpleNamespace
 
-from flask import Blueprint as FlaskBlueprint, render_template, redirect, url_for, request
-from flask_login import login_required, current_user
+from flask import Blueprint as FlaskBlueprint
+from flask import redirect, render_template, request, url_for
+from flask_login import current_user, login_required
 from sqlalchemy import text
+from werkzeug.wrappers import Response
 
 from config import PER_PAGE
 from esi.download_my_assets import DownloadMyAssets
@@ -68,7 +70,8 @@ _SQL = """
 
 @bp.route('/jita_reactions')
 @login_required
-def show():
+def show() -> str:
+    """Show reaction costs and potential gains using Jita forecasts."""
     page = request.args.get('page', 1, type=int)
     user = current_user
 
@@ -98,6 +101,7 @@ def show():
 
 @bp.route('/jita_reactions/refresh', methods=['POST'])
 @login_required
-def refresh():
+def refresh() -> Response:
+    """Refresh the character's owned reaction formulas."""
     DownloadMyAssets().update(current_user)
     return redirect(url_for('jita_reactions.show'))

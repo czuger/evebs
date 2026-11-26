@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
-from flask import Blueprint as FlaskBlueprint, render_template, abort
+from flask import Blueprint as FlaskBlueprint
+from flask import abort, render_template
 from flask_login import current_user
 
 from evebs.models import EveItem, JitaMinPrice
@@ -11,15 +12,21 @@ _DEFAULT_MFG_TAXES = {'system_cost_index': 5.0, 'scc_tax': 4.0, 'standard_tax': 
 _DEFAULT_RXN_TAXES = {'system_cost_index': 5.0, 'scc_tax': 4.0, 'reaction_tax': 1.0}
 
 
-def _get_tax_block(item):
+def _get_tax_block(item: EveItem) -> tuple[dict[str, float], str, str]:
     """Return the tax dict for this item's activity type.
 
     Falls back to hardcoded defaults when the user is not authenticated or
     has no industry_modifications configured.
+
+    Args:
+        item: Catalog product with its production recipe.
+
+    Returns:
+        The activity settings, activity-tax key, and localized label.
     """
     bp_obj = item.blueprint
     if bp_obj is None:
-        return _DEFAULT_MFG_TAXES, 'standard_tax', 'Standard tax'
+        return _DEFAULT_MFG_TAXES, 'standard_tax', 'Taxe standard'
 
     is_reaction = getattr(bp_obj, 'activity_type', 'manufacturing') == 'reaction'
 
@@ -27,18 +34,25 @@ def _get_tax_block(item):
         it = current_user.industry_modifications
         if is_reaction:
             block = it.get('reaction', _DEFAULT_RXN_TAXES)
-            return block, 'reaction_tax', 'Reaction tax'
+            return block, 'reaction_tax', 'Taxe de réaction'
         else:
             block = it.get('manufacturing', _DEFAULT_MFG_TAXES)
-            return block, 'standard_tax', 'Standard tax'
+            return block, 'standard_tax', 'Taxe standard'
 
     if is_reaction:
-        return _DEFAULT_RXN_TAXES, 'reaction_tax', 'Reaction tax'
-    return _DEFAULT_MFG_TAXES, 'standard_tax', 'Standard tax'
+        return _DEFAULT_RXN_TAXES, 'reaction_tax', 'Taxe de réaction'
+    return _DEFAULT_MFG_TAXES, 'standard_tax', 'Taxe standard'
 
 
-def _build_materials(item):
-    """Return direct materials with Jita prices from Blueprint.manufacturing_tree."""
+def _build_materials(item: EveItem) -> list[SimpleNamespace]:
+    """Return direct materials with Jita prices from Blueprint.manufacturing_tree.
+
+    Args:
+        item: Catalog product with its production recipe.
+
+    Returns:
+        Material rows with their reference Jita prices.
+    """
     if not item.blueprint_id or not item.blueprint:
         return []
     chain = item.blueprint.manufacturing_tree
@@ -61,7 +75,12 @@ def _build_materials(item):
 
 
 @bp.route('/production_costs/<slug>')
-def show(slug):
+def show(slug: str) -> str:
+    """Display the material and tax cost of one batch and one unit.
+
+    Args:
+        slug: Catalog item slug or numeric type ID from the URL.
+    """
     item = EveItem.find_by_slug(slug)
     if item is None:
         abort(404)
@@ -102,5 +121,5 @@ def show(slug):
         unit_tax_total=unit_tax_total,
         unit_total=unit_total,
         jita_system_id=30000142,
-        title=f'Production cost — {item.name}',
+        title=f'Coût de production — {item.display_name}',
     )

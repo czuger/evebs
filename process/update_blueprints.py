@@ -13,10 +13,14 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from app import app
-from config import setup_logging
+from sqlalchemy.orm import Session
+
+from config import set_logger
+from evebs import create_db_app
 from evebs.extensions import db
 from evebs.models import Blueprint, EveItem, JitaMinPrice
+from evebs.models.blueprint_recipe import BlueprintRecipe
+from evebs.models.recipe_material import RecipeMaterial
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +28,9 @@ MANUFACTURING_TREE = os.path.join(os.path.dirname(__file__), '..', 'data', 'manu
 BLUEPRINTS_JSONL   = os.path.join(os.path.dirname(__file__), '..', 'data', 'eve_static_data', 'blueprints.jsonl')
 
 
-def load_manufacturing_tree(path: str) -> dict:
+
+
+def load_manufacturing_tree(path: str) -> dict[str, BlueprintRecipe]:
     """Load the manufacturing/reaction BOM tree from JSON.
 
     Args:
@@ -38,7 +44,7 @@ def load_manufacturing_tree(path: str) -> dict:
         return json.load(f)
 
 
-def build_item_map() -> dict:
+def build_item_map() -> dict[int, EveItem]:
     """Query all EveItem rows and index them by id.
 
     Returns:
@@ -49,11 +55,14 @@ def build_item_map() -> dict:
     return item_map
 
 
-def build_price_map(session=None) -> dict:
+def build_price_map(session: Session | None = None) -> dict[int, float]:
     """Query all JitaMinPrice rows and index min_sell_price by type_id.
 
     Returns:
         Dict mapping int type_id → float min_sell_price.
+
+    Args:
+        session: Database session to use instead of the default Flask session.
     """
     session = session or db.session
     price_map = {jma.id: jma.min_sell_price for jma in session.query(JitaMinPrice).all()}
@@ -61,7 +70,7 @@ def build_price_map(session=None) -> dict:
     return price_map
 
 
-def build_blueprint_map() -> dict:
+def build_blueprint_map() -> dict[int, Blueprint]:
     """Query all Blueprint rows and index them by produced_type_id.
 
     Returns:
@@ -72,7 +81,7 @@ def build_blueprint_map() -> dict:
     return bp_map
 
 
-def build_blueprint_type_map() -> dict:
+def build_blueprint_type_map() -> dict[int, int]:
     """Map produced_type_id → blueprint-type id (the blueprint item's own typeID) from the SDE.
 
     The manufacturing tree is keyed by produced_type_id and does not carry the blueprint's
@@ -98,7 +107,7 @@ def build_blueprint_type_map() -> dict:
     return type_map
 
 
-def compute_cost(chain: dict, price_map: dict) -> float | None:
+def compute_cost(chain: dict[str, RecipeMaterial], price_map: dict[int, float]) -> float | None:
     """Compute total manufacturing cost from direct materials and Jita prices.
 
     Args:
@@ -117,112 +126,112 @@ def compute_cost(chain: dict, price_map: dict) -> float | None:
     return cost
 
 
+def _update_blueprint(
+    blueprint: Blueprint, recipe: BlueprintRecipe, cost: float | None, dry_run: bool,
+) -> None:
+    """Apply a new recipe and reference cost to an existing blueprint.
+
+    Args:
+        blueprint: Existing blueprint matched by its manufactured product.
+        recipe: New version of the manufacturing or reaction recipe.
+        cost: Cost of the immediate inputs, if all Jita prices are available.
+        dry_run: Report the update without changing the record.
+    """
+    if not dry_run:
+        blueprint.prod_qtt = recipe['prod_qty']
+        blueprint.activity_type = recipe.get('activity_type', 'manufacturing')
+        blueprint.manufacturing_cost = cost
+        blueprint.manufacturing_tree = recipe['chain']
+    logger.debug('Updated blueprint %d (%s): prod_qtt=%d, cost=%s.',
+                 blueprint.produced_type_id, blueprint.name, recipe['prod_qty'], cost)
+
+
+def _create_blueprint(
+    product_id: int, blueprint_id: int, recipe: BlueprintRecipe,
+    name: str, cost: float | None, dry_run: bool,
+) -> Blueprint | None:
+    """Create a blueprint with its own EVE type ID, including reaction formulas.
+
+    Args:
+        product_id: Type ID of the output item.
+        blueprint_id: Type ID of the blueprint or reaction formula.
+        recipe: Required inputs and output quantity for one run.
+        name: Canonical name for the local blueprint row.
+        cost: Latest available reference cost for the required inputs.
+        dry_run: Describe the insertion without writing it.
+
+    Returns:
+        The flushed blueprint, or no row for a dry run.
+    """
+    logger.debug('Creating blueprint %d (%s): produced=%d, prod_qtt=%d, cost=%s.',
+                 blueprint_id, name, product_id, recipe['prod_qty'], cost)
+    if dry_run:
+        return None
+    blueprint = Blueprint(
+        id=blueprint_id,
+        produced_type_id=product_id,
+        nb_runs=1,
+        prod_qtt=recipe['prod_qty'],
+        name=name,
+        activity_type=recipe.get('activity_type', 'manufacturing'),
+        manufacturing_cost=cost,
+        manufacturing_tree=recipe['chain'],
+    )
+    db.session.add(blueprint)
+    db.session.flush()
+    return blueprint
+
+
 def upsert_blueprints(
-    tree: dict,
-    item_map: dict,
-    price_map: dict,
-    bp_map: dict,
-    bp_type_map: dict,
+    tree: dict[str, BlueprintRecipe],
+    item_map: dict[int, EveItem],
+    price_map: dict[int, float],
+    bp_map: dict[int, Blueprint],
+    bp_type_map: dict[int, int],
     *,
     dry_run: bool = False,
 ) -> tuple[int, int, int]:
-    """Upsert Blueprint rows from the manufacturing tree.
-
-    Creates new Blueprint rows for entries absent from the DB and updates
-    existing ones.  Also sets production_level and blueprint_id on EveItem.
+    """Update recipes, prices, and catalog links from the manufacturing tree.
 
     Args:
-        tree:        manufacturing_tree.json content (str type_id → entry).
-        item_map:    int type_id → EveItem.
-        price_map:   int type_id → float Jita price.
-        bp_map:      int produced_type_id → Blueprint (mutated in-place).
-        bp_type_map: int produced_type_id → int blueprint_type_id (the blueprint's own typeID).
-        dry_run:     When True, compute counts but do not add/flush anything.
+        tree: Recipes keyed by product type ID in the source JSON.
+        item_map: Catalog items keyed by type ID.
+        price_map: Jita input prices keyed by type ID.
+        bp_map: Existing blueprints keyed by their product type ID.
+        bp_type_map: EVE blueprint type IDs keyed by their product type ID.
+        dry_run: Count changes without mutating the catalog.
 
     Returns:
-        (new_count, updated_count, no_price_count)
+        Counts of new, updated, and unpriced blueprints.
     """
     new_count = updated_count = no_price_count = 0
-
-    for type_id_str, entry in tree.items():
-        produced_type_id    = int(type_id_str)
-        prod_qty            = entry['prod_qty']
-        manufacturing_level = entry['manufacturing_level']
-        activity_type       = entry.get('activity_type', 'manufacturing')
-        chain               = entry['chain']
-        manufacturing_cost  = compute_cost(chain, price_map)
-
-        if manufacturing_cost is None:
+    for type_id, recipe in tree.items():
+        product_id = int(type_id)
+        cost = compute_cost(recipe['chain'], price_map)
+        if cost is None:
             no_price_count += 1
-
-        produced_item = item_map.get(produced_type_id)
-
-        bp = bp_map.get(produced_type_id)
-        if bp:
-            if not dry_run:
-                bp.prod_qtt           = prod_qty
-                bp.activity_type      = activity_type
-                bp.manufacturing_cost = manufacturing_cost
-                bp.manufacturing_tree = chain
-            logger.debug(
-                'Updated blueprint %d (%s): prod_qtt=%d, cost=%s.',
-                produced_type_id, bp.name, prod_qty, manufacturing_cost,
-            )
-            updated_count += 1
-        else:
-            # The blueprint's own typeID (BPO / reaction-formula), not the product's.
-            blueprint_type_id = bp_type_map.get(produced_type_id, produced_type_id)
-            bp_item = item_map.get(blueprint_type_id)
-            bp_name = (bp_item.name if bp_item
-                       else produced_item.name if produced_item
-                       else f'Unknown ({blueprint_type_id})')
-            if not dry_run:
-                bp = Blueprint(
-                    id                 = blueprint_type_id,
-                    produced_type_id   = produced_type_id,
-                    nb_runs            = 1,
-                    prod_qtt           = prod_qty,
-                    name               = bp_name,
-                    activity_type      = activity_type,
-                    manufacturing_cost = manufacturing_cost,
-                    manufacturing_tree = chain,
-                )
-                db.session.add(bp)
-                db.session.flush()
-                bp_map[produced_type_id] = bp
-            logger.debug(
-                'Created blueprint %d (%s): produced=%d, prod_qtt=%d, cost=%s.',
-                blueprint_type_id, bp_name, produced_type_id, prod_qty, manufacturing_cost,
-            )
+        product = item_map.get(product_id)
+        blueprint = bp_map.get(product_id)
+        if blueprint is None:
+            blueprint_id = bp_type_map.get(product_id, product_id)
+            item = item_map.get(blueprint_id) or product
+            name = item.name if item else f'Unknown ({blueprint_id})'
+            blueprint = _create_blueprint(product_id, blueprint_id, recipe, name, cost, dry_run)
+            if blueprint is not None:
+                bp_map[product_id] = blueprint
             new_count += 1
+        else:
+            _update_blueprint(blueprint, recipe, cost, dry_run)
+            updated_count += 1
 
-        if not dry_run and produced_item:
-            produced_item.production_level = manufacturing_level
-            produced_item.blueprint_id     = bp.id
-
+        if not dry_run and product is not None and blueprint is not None:
+            product.production_level = recipe['manufacturing_level']
+            product.blueprint_id = blueprint.id
     return new_count, updated_count, no_price_count
 
 
-def update_invented_from(bp_map: dict, *, dry_run: bool = False) -> int:
-    """Populate is_invented_from_id on T2 Blueprint rows from blueprints.jsonl.
-
-    In the EVE SDE, invention.products[*].typeID is the type ID of the T2
-    BLUEPRINT ITEM (e.g. "Raptor Blueprint"), not the item it produces (Raptor
-    the ship).  Our bp_map is keyed by produced_type_id (the ship typeID).
-    A first pass therefore builds a blueprint_type_id → produced_type_id index
-    so the second pass can resolve the correct Blueprint row.
-
-    Only updates blueprints that already exist in bp_map (i.e. in the DB).
-    T1 entries with no manufacturing activity are skipped (rare edge cases).
-
-    Args:
-        bp_map:  int produced_type_id → Blueprint (mutated in-place).
-        dry_run: When True, count but do not mutate blueprints.
-
-    Returns:
-        Number of Blueprint rows updated.
-    """
-    # First pass: build blueprint_type_id → produced_type_id from all mfg entries.
+def _manufactured_types() -> dict[int, int]:
+    """Map blueprint item type IDs to the products they manufacture."""
     bp_type_to_produced: dict[int, int] = {}
     with open(BLUEPRINTS_JSONL) as f:
         for line in f:
@@ -235,8 +244,18 @@ def update_invented_from(bp_map: dict, *, dry_run: bool = False) -> int:
             if bp_type_id is not None and mfg_products:
                 bp_type_to_produced[bp_type_id] = mfg_products[0]['typeID']
 
-    # Second pass: for each T1 blueprint that can invent, set is_invented_from_id on
-    # the T2 blueprint rows (looked up via bp_type_to_produced → bp_map).
+    return bp_type_to_produced
+
+
+def update_invented_from(bp_map: dict[int, Blueprint], *, dry_run: bool = False) -> int:
+    """Link each manufactured Tech II blueprint to its invention source.
+
+    Args:
+        bp_map: Local blueprints keyed by the type they produce.
+        dry_run: Count matched links without changing existing blueprints.
+
+    """
+    bp_type_to_produced = _manufactured_types()
     updated = 0
     with open(BLUEPRINTS_JSONL) as f:
         for line in f:
@@ -279,7 +298,7 @@ def update_invented_from(bp_map: dict, *, dry_run: bool = False) -> int:
     return updated
 
 
-def refresh_blueprint_manufacturing_costs(session=None) -> dict:
+def refresh_blueprint_manufacturing_costs(session: Session | None = None) -> dict[str, int]:
     """Recompute manufacturing_cost for all blueprints from current Jita prices.
 
     Iterates every Blueprint that has a manufacturing_tree, recomputes the cost
@@ -289,6 +308,9 @@ def refresh_blueprint_manufacturing_costs(session=None) -> dict:
     Returns:
         {'updated': int, 'no_price': int} — counts of rows written and rows
         skipped because a required material had no Jita price.
+
+    Args:
+        session: Database session to use instead of the default Flask session.
     """
     session = session or db.session
     price_map = build_price_map(session=session)
@@ -314,13 +336,13 @@ def refresh_blueprint_manufacturing_costs(session=None) -> dict:
 
 def main() -> None:
     """Parse args, open app context, and run upsert + invention-link passes."""
-    setup_logging()
+    set_logger(logger.name)
     parser = argparse.ArgumentParser(description='Upsert blueprints from manufacturing_tree.json.')
     parser.add_argument('-n', '--no-op', action='store_true',
                         help='Dry-run: print counts without writing.')
     args = parser.parse_args()
 
-    with app.app_context():
+    with create_db_app().app_context():
         tree = load_manufacturing_tree(MANUFACTURING_TREE)
 
         if args.no_op:

@@ -1,15 +1,16 @@
 {% extends 'base.html' %}
 {% block content %}
-<h2>My industry costs</h2>
+{% set localized_names = catalog_labels(rows | map(attribute='produced_type_id')) %}
+<h2>Mes coûts industriels</h2>
 
 <ul class="nav nav-tabs mb-3">
   <li class="nav-item">
     <a class="nav-link{% if activity_type == 'manufacturing' %} active{% endif %}"
-       href="{{ url_for('user_industry_costs.show_manufacturing') }}">Manufacturing</a>
+       href="{{ url_for('user_industry_costs.show_manufacturing') }}">Fabrication</a>
   </li>
   <li class="nav-item">
     <a class="nav-link{% if activity_type == 'reaction' %} active{% endif %}"
-       href="{{ url_for('user_industry_costs.show_reaction') }}">Reaction</a>
+       href="{{ url_for('user_industry_costs.show_reaction') }}">Réaction</a>
   </li>
 </ul>
 
@@ -24,28 +25,26 @@
   {% set act_val   = tax_block.get('reaction_tax', 1.0) %}
 {% endif %}
 <p class="text-muted small mb-3">
-  Active tax rates —
-  System cost index: <strong>{{ tax_block.get('system_cost_index', 5.0) }} %</strong> ·
-  SCC tax: <strong>{{ tax_block.get('scc_tax', 4.0) }} %</strong> ·
+  Taux actifs — Indice de coût du système : <strong>{{ tax_block.get('system_cost_index', 5.0) }} %</strong> · Taxe de la SCC : <strong>{{ tax_block.get('scc_tax', 4.0) }} %</strong> ·
   {{ act_label }}: <strong>{{ act_val }} %</strong>
-  — <a href="{{ url_for('users.industry_modifications') }}">Edit</a>
+  — <a href="{{ url_for('users.industry_modifications') }}">Modifier</a>
 </p>
 
 <div class="table-responsive-md">
   <table class="table table-hover">
     <tr>
-      <th>Item</th>
-      <th>User</th>
-      <th class="text-end">Material cost / unit</th>
-      <th class="text-end">Industry tax / unit</th>
-      <th class="text-end">Total cost / unit</th>
-      <th class="text-end">Jita sell price</th>
-      <th class="text-end">Margin / unit</th>
+      <th>Objet</th>
+      <th>Utilisateur</th>
+      <th class="text-end">Coût des matériaux / unité</th>
+      <th class="text-end">Taxe industrielle / unité</th>
+      <th class="text-end">Coût total / unité</th>
+      <th class="text-end">Prix de vente à Jita</th>
+      <th class="text-end">Marge / unité</th>
     </tr>
     {% for r in rows %}
     <tr>
       <td>
-        <a href="{{ url_for('items.show', slug=r.item_slug or r.produced_type_id) }}">{{ r.item_name }}</a>
+        <a href="{{ url_for('items.show', slug=r.item_slug or r.produced_type_id) }}">{{ localized_names.get(r.produced_type_id, r.item_name) }}</a>
       </td>
       <td class="text-muted small">{{ r.user_name }}</td>
       <td class="text-end">{{ r.mat_cost_per_unit | isk }}</td>
@@ -62,7 +61,7 @@
       </td>
     </tr>
     {% else %}
-    <tr><td colspan="7" class="text-center text-muted">No data — make sure JMA prices are loaded.</td></tr>
+    <tr><td colspan="7" class="text-center text-muted">Aucune donnée. Vérifiez que les prix de Jita sont disponibles.</td></tr>
     {% endfor %}
   </table>
 </div>

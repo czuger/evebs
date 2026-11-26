@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
-from flask import Blueprint as FlaskBlueprint, render_template, request
+from flask import Blueprint as FlaskBlueprint
+from flask import render_template, request
 from flask_login import login_required
 from sqlalchemy import text
 
@@ -27,14 +28,15 @@ _ORDER = """
 
 @bp.route('/jita_min_prices')
 @login_required
-def show():
+def show() -> str:
+    """Display the Jita reference sell prices with optional item search."""
     page = request.args.get('page', 1, type=int)
     q = request.args.get('q', '', type=str).strip()
 
     where = ''
     params = {}
     if q:
-        where = ' WHERE LOWER(ei.name) LIKE :q'
+        where = ' WHERE (LOWER(ei.name) LIKE :q OR LOWER(ei.label_fr) LIKE :q)'
         params['q'] = f'%{q.lower()}%'
 
     total = db.session.execute(

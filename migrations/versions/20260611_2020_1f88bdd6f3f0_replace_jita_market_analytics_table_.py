@@ -7,9 +7,8 @@ Create Date: 2026-06-11 20:20:09.944816
 """
 from typing import Sequence, Union
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision: str = '1f88bdd6f3f0'
 down_revision: Union[str, None] = '746cfb953796'
@@ -120,6 +119,7 @@ JOIN jita_min_prices jma_prod ON jma_prod.id = mc.produced_type_id
 
 
 def upgrade() -> None:
+    """Replace jita_market_analytics table with jita_min_prices materialized view."""
     conn = op.get_bind()
     # Drop the two views that depend on the jita_market_analytics table.
     conn.execute(sa.text('DROP VIEW IF EXISTS user_sale_order_details'))
@@ -136,4 +136,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    """Require a backup when reverting the change would lose historical data.
+
+Raises:
+    NotImplementedError: This revision has no automatic reversal."""
     raise NotImplementedError('Downgrade not supported — restore from backup.')

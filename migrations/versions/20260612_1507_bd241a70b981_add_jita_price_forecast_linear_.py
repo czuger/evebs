@@ -7,9 +7,8 @@ Create Date: 2026-06-12 15:07:04.222719
 """
 from typing import Sequence, Union
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision: str = 'bd241a70b981'
 down_revision: Union[str, None] = '8f77fa1ce9d9'
@@ -62,6 +61,7 @@ WITH NO DATA
 
 
 def upgrade() -> None:
+    """Add jita_price_forecast_linear_regression materialized view."""
     conn = op.get_bind()
     conn.execute(sa.text(_MV_SQL))
     conn.execute(sa.text('CREATE INDEX ix_jpflr_type_id ON jita_price_forecast_linear_regression (type_id)'))
@@ -69,4 +69,5 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    """Restore the table and view definitions expected by the previous revision."""
     op.execute(sa.text('DROP MATERIALIZED VIEW IF EXISTS jita_price_forecast_linear_regression'))

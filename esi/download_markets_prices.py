@@ -1,13 +1,16 @@
 import logging
-import yaml
 import os
+
+import yaml
+
 from esi.client import EsiClient
 
 logger = logging.getLogger(__name__)
 
 
 class DownloadMarketsPrices:
-    def download(self):
+    def download(self) -> None:
+        """Synchronize the global adjusted and average prices from ESI."""
         client = EsiClient('markets/prices/')
         prices = client.get_all_pages()
 

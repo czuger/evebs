@@ -3,11 +3,14 @@ import logging
 import os
 from datetime import datetime
 
-from evebs.extensions import db
-from evebs.models import PublicTradeOrder, EveItem, UniverseSystem
 from esi.download_public_orders.upsert import (
-    load_snapshot_for, classify_orders, apply_batch, record_sold_out_orders,
+    apply_batch,
+    classify_orders,
+    load_snapshot_for,
+    record_sold_out_orders,
 )
+from evebs.extensions import db
+from evebs.models import EveItem, PublicTradeOrder, UniverseSystem
 
 logger = logging.getLogger(__name__)
 
@@ -15,6 +18,7 @@ _DATA_FILE = os.path.join('data', 'public_trades_orders.json_stream')
 
 
 def run() -> None:
+    """Import public orders and refresh the derived market views."""
     if not os.path.exists(_DATA_FILE):
         logger.debug('update_public_orders: %s not found, skipping', _DATA_FILE)
         return

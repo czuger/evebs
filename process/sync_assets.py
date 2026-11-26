@@ -1,66 +1,72 @@
 #!/usr/bin/env python3
-"""Background asset sync for a single user."""
+"""Synchronize one user's EVE assets in a background process."""
+
 import argparse
 import logging
-import logging.handlers
 import os
 import sys
 
+from redis import Redis, RedisError
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from config import setup_logging, BASE_DIR
-
-setup_logging()
-
-# Dedicated log file for asset actualisation
-_sync_handler = logging.handlers.TimedRotatingFileHandler(
-    filename=os.path.join(BASE_DIR, 'logs', 'assets_sync.log'),
-    when='midnight',
-    backupCount=30,
-    encoding='utf-8',
-)
-_sync_handler.suffix = '%Y-%m-%d'
-from pythonjsonlogger import jsonlogger
-_sync_handler.setFormatter(jsonlogger.JsonFormatter(
-    '%(asctime)s %(name)s %(levelname)s %(message)s',
-    datefmt='%Y-%m-%dT%H:%M:%SZ',
-))
-logging.getLogger().addHandler(_sync_handler)
-
-logger = logging.getLogger(__name__)
-
-parser = argparse.ArgumentParser(description='Sync assets for a user in the background.')
-parser.add_argument('-u', '--user-id', type=int, required=True,
-                    help='Database ID of the user whose assets to sync.')
-args = parser.parse_args()
-
-import redis as redis_lib
-
-from app import app
+from config import Config, set_logger
 from esi.download_my_assets import DownloadMyAssets
+from evebs import create_db_app
 from evebs.extensions import db
 from evebs.models import User
 
-REDIS_KEY = f'assets_sync:{args.user_id}'
+logger = logging.getLogger('assets_sync')
 
-with app.app_context():
-    r = redis_lib.from_url(app.config['REDIS_URL'])
 
-    user = db.session.get(User, args.user_id)
-    if not user:
-        logger.error('User %s not found — aborting sync', args.user_id)
-        sys.exit(1)
+def sync_assets(user: User, redis: Redis) -> None:
+    """Refresh a user's assets and report the outcome to the web app.
 
-    r.set(REDIS_KEY, 'running', ex=300)
-    logger.info('Assets sync started for user %s (%s)', args.user_id, user.name)
-
+    Args:
+        user: Character whose assets should be synchronized.
+        redis: Redis client used for job status and browser notifications.
+    """
+    status_key = f'assets_sync:{user.id}'
+    redis.set(status_key, 'running', ex=300)
+    logger.info('Assets sync started for user %s (%s)', user.id, user.name)
+    completed = False
     try:
         DownloadMyAssets().update(user)
-        r.set(REDIS_KEY, 'done', ex=30)
-        logger.info('Assets sync done for user %s (%s)', args.user_id, user.name)
-    except Exception as e:
-        # Last-resort sink for this background job: record the failure so the foreground
-        # can flash it (the user never sees this subprocess's stderr).
-        logger.error('Assets sync failed for user %s: %s', args.user_id, e, exc_info=True)
-        r.set(REDIS_KEY, 'error', ex=30)
-        r.set(f'assets_sync_error:{args.user_id}', str(e) or e.__class__.__name__, ex=300)
+        redis.set(status_key, 'done', ex=30)
+        completed = True
+    finally:
+        if not completed:
+            try:
+                with redis.pipeline() as pipeline:
+                    pipeline.set(status_key, 'error', ex=30)
+                    pipeline.set(f'assets_sync_error:{user.id}', '1', ex=300)
+                    pipeline.execute()
+            except RedisError:
+                logger.exception('Failed to record asset sync failure for user %s', user.id)
+            logger.exception('Assets sync failed for user %s', user.id)
+    logger.info('Assets sync done for user %s (%s)', user.id, user.name)
+
+
+def main() -> int:
+    """Parse the character ID and start the sync against the configured services.
+
+    Returns:
+        Zero on completion or one when the character is missing.
+    """
+    parser = argparse.ArgumentParser(description='Sync assets for a user in the background.')
+    parser.add_argument('-u', '--user-id', type=int, required=True, help='Database ID of the user.')
+    args = parser.parse_args()
+    set_logger(logger.name)
+
+    with create_db_app().app_context():
+        user = db.session.get(User, args.user_id)
+        if user is None:
+            logger.error('User %s not found — aborting sync', args.user_id)
+            return 1
+        with Redis.from_url(Config.REDIS_URL) as redis:
+            sync_assets(user, redis)
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

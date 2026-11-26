@@ -7,10 +7,9 @@ Create Date: 2026-06-07 20:29:08.694219
 """
 from typing import Sequence, Union
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 from sqlalchemy.dialects import postgresql
-
 
 revision: str = '450b44c06b76'
 down_revision: Union[str, None] = '9c9de23a97d3'
@@ -19,6 +18,7 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
+    """Replace batch_cap and batch_cap_multiplier with buy_order_filtering jsonb."""
     op.add_column('users', sa.Column(
         'buy_order_filtering',
         postgresql.JSONB(astext_type=sa.Text()),
@@ -39,6 +39,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    """Restore the table and view definitions expected by the previous revision."""
     op.add_column('users', sa.Column('batch_cap', sa.Boolean(), nullable=False, server_default='true'))
     op.add_column('users', sa.Column('batch_cap_multiplier', sa.Integer(), nullable=False, server_default='10'))
     op.execute("""

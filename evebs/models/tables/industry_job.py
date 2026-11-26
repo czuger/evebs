@@ -3,12 +3,12 @@ from datetime import datetime
 from evebs.extensions import db
 
 ACTIVITY_LABELS = {
-    1: 'Manufacturing',
-    3: 'TE Research',
-    4: 'ME Research',
-    5: 'Copying',
+    1: 'Fabrication',
+    3: 'Recherche sur le temps (TE)',
+    4: 'Recherche sur les matériaux (ME)',
+    5: 'Copie',
     8: 'Invention',
-    9: 'Reaction',
+    9: 'Réaction',
 }
 
 

@@ -1,5 +1,6 @@
 """Sales details: the individual recorded sales (sales_finals) for a single item."""
-from flask import Blueprint as FlaskBlueprint, render_template, request
+from flask import Blueprint as FlaskBlueprint
+from flask import render_template, request
 from flask_login import login_required
 
 from config import PER_PAGE
@@ -11,7 +12,12 @@ bp = FlaskBlueprint('sales_details', __name__)
 
 @bp.route('/sales_details/<int:item_id>')
 @login_required
-def show(item_id):
+def show(item_id: int) -> str:
+    """Show the latest recorded sales of the requested item.
+
+    Args:
+        item_id: Catalog item type ID.
+    """
     item = EveItem.query.get_or_404(item_id)
     page = request.args.get('page', 1, type=int)
 
@@ -23,4 +29,4 @@ def show(item_id):
 
     return render_template('sales_details/show.html',
                            item=item, rows=rows, pagination=pagination, total=total,
-                           title=f'Sales details for {item.name}')
+                           title=f'Détail des ventes de {item.display_name}')

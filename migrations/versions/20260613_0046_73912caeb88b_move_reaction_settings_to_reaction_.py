@@ -11,9 +11,8 @@ user_industry_costs view so its reaction branch reads the new column.
 import json
 from typing import Sequence, Union
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision: str = '73912caeb88b'
 down_revision: Union[str, None] = '307283ad699f'
@@ -21,9 +20,7 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
-def _view_sql(reaction_source: str) -> str:
-    """user_industry_costs view; reaction tax keys read from `reaction_source` (a JSON expr)."""
-    return f"""
+_INDUSTRY_COST_VIEW = """
 CREATE VIEW user_industry_costs AS
 WITH mat_costs AS (
     SELECT
@@ -76,7 +73,20 @@ JOIN jita_min_prices jma_prod ON jma_prod.id = mc.produced_type_id
 """
 
 
+def _view_sql(reaction_source: str) -> str:
+    """user_industry_costs view; reaction tax keys read from `reaction_source` (a JSON expr).
+
+    Args:
+        reaction_source: SQL expression selecting the reaction settings JSON.
+
+    Returns:
+        The complete view definition.
+    """
+    return _INDUSTRY_COST_VIEW.format(reaction_source=reaction_source)
+
+
 def upgrade() -> None:
+    """Move reaction settings to reaction_modifications."""
     conn = op.get_bind()
     op.add_column('users', sa.Column('reaction_modifications', sa.JSON(), nullable=True))
 
@@ -102,6 +112,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    """Restore the table and view definitions expected by the previous revision."""
     conn = op.get_bind()
     op.execute('DROP VIEW IF EXISTS user_industry_costs')
 

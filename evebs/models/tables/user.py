@@ -3,7 +3,11 @@ from datetime import datetime
 from flask_login import UserMixin
 
 from evebs.extensions import db, login_manager
-from evebs.models.tables.associations import eve_items_users, trade_hubs_users, user_blueprints
+from evebs.models.tables.associations import (
+    eve_items_users,
+    trade_hubs_users,
+    user_blueprints,
+)
 
 
 class User(UserMixin, db.Model):
@@ -114,14 +118,21 @@ class User(UserMixin, db.Model):
     last_viewed_items = db.relationship('LastViewedItem', back_populates='user', cascade='all, delete-orphan')
 
     @property
-    def eve_item_ids(self):
+    def eve_item_ids(self) -> list[int]:
+        """Identify the items monitored by this character."""
         return [item.id for item in self.eve_items]
 
     @property
-    def trade_hub_ids(self):
+    def trade_hub_ids(self) -> list[int]:
+        """Identify the systems enabled for the character’s market views."""
         return [th.id for th in self.trade_hubs]
 
 
 @login_manager.user_loader
-def load_user(user_id):
+def load_user(user_id: str) -> User | None:
+    """Resolve Flask-Login’s session identity to a character.
+
+    Args:
+        user_id: Database identity serialized in the session.
+    """
     return db.session.get(User, int(user_id))
