@@ -41,10 +41,13 @@ def _load_config() -> _RuntimeConfig:
     Raises:
         FileNotFoundError: The chosen configuration path does not exist.
     """
+    config_file = os.getenv('EVEBS_CONFIG_FILE')
     env = os.getenv('FLASK_ENV', 'development')
     filename = 'production_config.json' if env == 'production' else 'dev_config.json'
-    path = os.path.join(BASE_DIR, 'config', filename)
+    path = config_file or os.path.join(BASE_DIR, 'config', filename)
     if not os.path.exists(path):
+        if config_file:
+            raise FileNotFoundError(f"EVEBS_CONFIG_FILE points to a missing file: {path}")
         raise FileNotFoundError(
             f"config/{filename} not found. "
             f"Copy config/{filename}.example and fill in your credentials."

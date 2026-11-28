@@ -39,6 +39,22 @@ histories and recomputes the Prophet forecasts.
 0    4 * * * docker start app-eve-markets-forecast
 ```
 
+### Local development and tests
+
+From the repository root, install the Python dependencies and initialize the test database.
+
+```bash
+python -m pip install -r requirements-test.txt
+./docker/dev-environment/create_test_db.sh
+EVEBS_CONFIG_FILE=docker/dev-environment/config.json python -m pytest tests/routes/test_items.py
+```
+
+The script starts PostgreSQL on `127.0.0.1:5436` and Redis on `127.0.0.1:6380`, waits for both services, and applies the Alembic migrations to `evebs_test`. Run it again after adding migrations. The data is stored in Docker volumes.
+
+To initialize the separate `evebs` development database on the same PostgreSQL instance, run `EVEBS_CONFIG_FILE=docker/dev-environment/config.json python scripts/create_user_and_db.py` while the services are up and `EVEBS_TEST_DB` is unset. Pass the same config path when starting the local app.
+
+Stop the services with `docker compose -f docker/dev-environment/compose.yaml down`.
+
 ## Market forecasting
 
 Forecasting is a two-step pipeline, both reading The Forge (region 10000002) `market_histories`:
