@@ -6,11 +6,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - Do not commit unless asked for.
 - All imports must be at the top of the file. Never import inside functions, methods, or conditional blocks.
-- Avoid local imports. Follow PEP 8.
+- Avoid local imports. Follow PEP 8 (four-space indentation, `snake_case` modules/functions, `PascalCase` classes).
+- Keep credentials in the local config files only.
 - NO MONKEYPATCHING EVER
 - No broad exception handling — never `except Exception` (or bare `except`). Catch specific exception types (e.g. `EsiError`, `ValueError`).
 - Never use `datetime.utcnow()` (deprecated). Use timezone-aware `datetime.now(UTC)` (`from datetime import UTC, datetime`); for column defaults use `default=lambda: datetime.now(UTC)`.
-- Standalone scripts must NOT build the full web app (`from app import app` or `create_app()`). That imports every blueprint, some of which open web log files at import time (e.g. `logs/timings.log`) and fail under a script's user/permissions in production. Instead use `from evebs import create_db_app` and `with create_db_app().app_context(): ...` for DB access, and do not call `setup_logging()` (it also opens `logs/timings.log`); use `set_logger('<script>')` for the script's own dedicated log file.
+- Standalone scripts must NOT build the full web app (`from app import app` or `create_app()`). That imports every blueprint, some of which open web log files at import time (e.g. `logs/timings.log`) and fail under a script's user/permissions in production. Instead use `from evebs import create_db_app` and `with create_db_app().app_context(): ...` for DB access, and do not call `setup_logging()` (it also opens `logs/timings.log`); use `set_logger('<script>')` for the script's own dedicated log file. Job scripts may instead pass a standalone SQLAlchemy `Session` (as `process/refresh_market_data.py` does).
 - When using argparse always add shortcuts for switches (e.g. `--tests` / `-t`).
 - Avoid environment variables for runtime config; use script switches instead.
 - Always use `alembic revision -m "..."` to generate a new migration.
@@ -20,7 +21,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Eve Industrial Tool — a Flask web app for Eve Online players to track market margins, manage production lists, and monitor sales orders.
 
-- **Language**: Python 3
+- **Language**: Python 3 (the Docker image uses Python 3.13)
 - **Framework**: Flask with SQLAlchemy (PostgreSQL in prod, SQLite for dev/test)
 - **Auth**: Eve Online SSO (OAuth 2.0 via Eve ESI)
 - **Templates**: Jinja2 HTML (Bootstrap 5.3 via CDN)
@@ -28,9 +29,18 @@ Eve Industrial Tool — a Flask web app for Eve Online players to track market m
 
 ## Common Commands
 
+Local setup: copy `config/dev_config.json.example` to `config/dev_config.json` and set the PostgreSQL, EVE SSO and `redis_url` entries.
+
 ```bash
 # Install dependencies (app + test)
 pip install -r requirements-test.txt
+
+# Create and migrate the local database (-t/--test: the *_test database, run before pytest)
+python scripts/create_user_and_db.py
+python scripts/create_user_and_db.py --test
+
+# Build the web Docker image (see README.md for Compose services and scheduled jobs)
+docker compose -f docker/docker-compose.yml build app-eve
 
 # Run the development server
 python app.py
@@ -56,7 +66,6 @@ alembic revision -m "describe the change"
 alembic upgrade head
 
 # Utility scripts
-python scripts/create_user_and_db.py
 python scripts/seed_static_data.py           # --all also prunes eve_items (see below)
 ```
 
@@ -78,6 +87,8 @@ blueprints, manufacturable, reaction-involved, or input materials of those bluep
 - **`evebs/utils.py`**: `SimplePagination` helper used by route handlers.
 - **`evebs/routes/`**: One Blueprint per resource group, all registered in `create_app()`.
 - **`evebs/templates/`**: Jinja2 HTML templates. Shared partials in `shared/`.
+- **`evebs/static/`**: Browser assets (CSS/JS).
+- **`migrations/versions/`**: Alembic revisions.
 
 ### Configuration
 
@@ -146,10 +157,15 @@ Eve SSO OAuth flow in `evebs/routes/auth.py`. Credentials from config JSON under
 
 ## Tests
 
-Tests live under `tests/` mirroring the source layout: `tests/routes/`, `tests/esi/`, `tests/process/`, `tests/templates/`, `tests/e2e/`, `tests/scripts/`.
+Tests live under `tests/` mirroring the source layout: `tests/routes/`, `tests/esi/`, `tests/process/`, `tests/templates/`, `tests/e2e/`, `tests/scripts/`. Name files `test_*.py` and place them in the matching area. `pytest-cov` reports coverage for `evebs`.
 
 `tests/conftest.py` sets `EVEBS_TEST_DB=1` before any import, creates a session-scoped app, and truncates all non-view tables before each test via `_truncate` (autouse). Key fixtures: `db`, `client`, `user`, `admin_user`, `auth_client`, `admin_client`.
 
 `tests/factories.py` contains simple factory helpers (`make_item`, `make_blueprint`, `make_universe_system`, `make_trade_hub`, etc.) that take a live `db` and return flushed (not committed) objects.
 
 E2E tests (`tests/e2e/`) use Playwright with a live Werkzeug server on port 5099. The `auth_page` fixture injects a session cookie to bypass SSO. Install Playwright browsers once with `playwright install`.
+
+## Commits and Pull Requests
+
+- Commit subjects are imperative and name the behavior changed (e.g. "Add a current-reaction-station selector.").
+- PR descriptions summarize the user-visible change, list verification steps, link relevant issues, and include screenshots for UI changes.
