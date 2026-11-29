@@ -1,0 +1,16 @@
+{
+  "database": {
+    "host": "127.0.0.1",
+    "port": 5436,
+    "name": "evebs",
+    "user": "evebs",
+    "password": "evebs",
+    "admin_user": "postgres",
+    "admin_password": "evebs_local_admin"
+  },
+  "redis_url": "redis://127.0.0.1:6380/0",
+  "esi": {
+    "client_id": "your_dev_client_id",
+    "secret_key": "your_dev_secret_key"
+  }
+}

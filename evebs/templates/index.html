@@ -1,0 +1,35 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="container">
+  <h1 class="pt-4 pb-1">Conseiller commercial pour EVE Online</h1>
+  <p>
+    J’ai créé cet outil pour savoir quoi produire et où le vendre au meilleur prix. D’autres outils ont suivi. J’espère qu’ils vous aideront à gagner des millions d’ISK. Bon vol !
+  </p>
+
+  <p><b>À qui s’adresse cet outil ?</b></p>
+  <p>Cet outil s’adresse aux industriels et aux commerçants d’EVE Online.</p>
+
+  <p><b>Que contient la partie publique ?</b></p>
+  <p>Des données économiques et des exemples à consulter :</p>
+  <div class="row">
+    <div class="col-12 col-lg mt-1 d-grid">
+      <a href="{{ url_for('items.show', slug='nova-rage-rocket') }}" class="btn btn-primary active">Informations sur les objets</a>
+    </div>
+    <div class="col-12 col-lg mt-1 d-grid">
+      <a href="{{ url_for('production_costs.show', slug='nova-rage-rocket') }}" class="btn btn-primary active">Coûts de production des objets</a>
+    </div>
+
+  </div>
+
+  <p class="mt-3"><b>Quels sont les avantages de la connexion ?</b></p>
+  <p>
+    Connectez-vous pour sélectionner les objets et les places de marché à surveiller. Les tableaux personnalisés affichent les meilleures marges. Vous pouvez imposer un seuil, par exemple une marge minimale de 50 millions d’ISK et de 30 %.
+  </p>
+
+  <div class="text-center py-4">
+    <form action="{{ url_for('auth.login') }}" method="post">
+      <button type="submit" class="btn btn-lg btn-warning">Se connecter avec EVE Online</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

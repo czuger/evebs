@@ -1,0 +1,32 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="d-flex align-items-center gap-3 my-4">
+  {% if product %}
+  <img src="https://imageserver.eveonline.com/Type/{{ product.id }}_64.png"
+       alt="{{ product.display_name }}" class="rounded">
+  {% endif %}
+  <div>
+    <h3 class="mb-0">Ajustements des matériaux{% if product %} — {{ product.display_name }}{% endif %}</h3>
+    <p class="text-muted small mb-0 mt-1">
+      <strong>Réduction des matériaux (%)</strong> réduit les quantités de matériaux retenues pour ce plan dans la page
+      <strong>Composants à acheter</strong> (par exemple, 10 réduit la quantité de 10 %). Laissez vide ou saisissez 0 pour conserver la quantité.
+    </p>
+  </div>
+</div>
+
+<form action="{{ url_for('blueprint_modifications.update', blueprint_id=blueprint.id) }}" method="post">
+  <div class="card mb-3">
+    <div class="card-body">
+      <div class="row g-3">
+        <div class="col-12 col-md-3">
+          <label class="form-label">Réduction des matériaux (%)</label>
+          <input type="number" name="reduction_pct" step="0.01" min="0" max="100" class="form-control"
+                 value="{{ reduction_pct }}">
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <button type="submit" class="btn btn-primary">Enregistrer</button>
+</form>
+{% endblock %}

@@ -1,0 +1,120 @@
+{% extends 'base.html' %}
+{% block content %}
+<h2>Coût de production — {{ item.display_name }}</h2>
+<p class="text-muted small mb-3">
+  Les coûts des matériaux proviennent des derniers prix de Jita dans <code>jita_min_prices</code>. Les taxes proviennent de vos
+  {% if current_user.is_authenticated %}
+  <a href="{{ url_for('users.industry_modifications') }}">paramètres fiscaux de l’industrie</a>.
+  {% else %}
+  paramètres fiscaux par défaut (connectez-vous pour les personnaliser).
+  {% endif %}
+</p>
+
+{# ── Bill of materials ────────────────────────────────────────────────── #}
+<div class="table-responsive mb-4">
+  <table class="table table-sm">
+    <thead>
+      <tr>
+        <th>Matériau</th>
+        <th class="text-end">Prix unitaire (Jita)</th>
+        <th class="text-end">Qté par lot</th>
+        <th class="text-end">Total par lot</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for m in materials %}
+      {% if m.eve_item %}
+      <tr>
+        <td><a href="{{ url_for('items.show', slug=m.eve_item.slug or m.eve_item.id) }}">{{ m.eve_item.display_name }}</a></td>
+        <td class="text-end">
+          <a href="{{ url_for('market_data.trade_hub_detail', item_id=m.eve_item.id, trade_hub_id=jita_system_id) }}" class="text-decoration-none">{{ m.jita_price | isk }}</a>
+        </td>
+        <td class="text-end">{{ m.required_qtt | vol }}</td>
+        <td class="text-end">{{ ((m.jita_price or 0) * m.required_qtt) | isk }}</td>
+      </tr>
+      {% endif %}
+      {% else %}
+      <tr><td colspan="4" class="text-muted text-center">Aucun matériau trouvé.</td></tr>
+      {% endfor %}
+    </tbody>
+    {% set ns = namespace(total_qty=0, total_isk=0) %}
+    {% for m in materials %}{% if m.eve_item %}
+      {% set ns.total_qty = ns.total_qty + m.required_qtt %}
+      {% set ns.total_isk = ns.total_isk + (m.jita_price or 0) * m.required_qtt %}
+    {% endif %}{% endfor %}
+    <tfoot class="table-group-divider fw-semibold">
+      <tr>
+        <td>Total</td>
+        <td class="text-end">
+          {% if prod_qtt %}{{ (ns.total_isk / prod_qtt) | isk }}{% endif %}
+          <div class="text-muted fw-normal" style="font-size:.75em">{{ ns.total_isk | isk }} ÷ {{ prod_qtt | vol }}</div>
+        </td>
+        <td class="text-end">{{ ns.total_qty | vol }}</td>
+        <td class="text-end">{{ ns.total_isk | isk }}</td>
+      </tr>
+    </tfoot>
+  </table>
+</div>
+
+{# ── Cost summary ─────────────────────────────────────────────────────── #}
+<div class="card mb-4" style="max-width:600px">
+  <div class="card-header fw-semibold">Récapitulatif des coûts — {{ prod_qtt | vol }} unités par lot</div>
+  <table class="table table-sm mb-0">
+    <thead>
+      <tr>
+        <th></th>
+        <th class="text-end">Par unité</th>
+        <th class="text-end">Par lot ({{ prod_qtt | vol }})</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>Coût des matériaux</td>
+        <td class="text-end">{{ unit_mat_cost | isk }}</td>
+        <td class="text-end">{{ batch_mat_cost | isk }}</td>
+      </tr>
+      <tr class="text-muted small">
+        <td class="ps-3">Indice de coût du système ({{ sci }} %)</td>
+        <td class="text-end">{{ unit_sci_cost | isk }}</td>
+        <td class="text-end">{{ (unit_sci_cost * prod_qtt) | isk }}</td>
+      </tr>
+      <tr class="text-muted small">
+        <td class="ps-3">Taxe de la SCC ({{ scc }} %)</td>
+        <td class="text-end">{{ unit_scc_cost | isk }}</td>
+        <td class="text-end">{{ (unit_scc_cost * prod_qtt) | isk }}</td>
+      </tr>
+      <tr class="text-muted small">
+        <td class="ps-3">{{ act_tax_label }} ({{ act_tax }} %)</td>
+        <td class="text-end">{{ unit_act_cost | isk }}</td>
+        <td class="text-end">{{ (unit_act_cost * prod_qtt) | isk }}</td>
+      </tr>
+      <tr>
+        <td>Total des taxes</td>
+        <td class="text-end">{{ unit_tax_total | isk }}</td>
+        <td class="text-end">{{ (unit_tax_total * prod_qtt) | isk }}</td>
+      </tr>
+    </tbody>
+    <tfoot class="table-group-divider fw-semibold">
+      <tr>
+        <td>Coût total</td>
+        <td class="text-end">{{ unit_total | isk }}</td>
+        <td class="text-end">{{ (unit_total * prod_qtt) | isk }}</td>
+      </tr>
+    </tfoot>
+  </table>
+</div>
+
+{# ── Add to production list ───────────────────────────────────────────── #}
+{% if current_user.is_authenticated and current_user.trade_hubs %}
+<form method="post" action="{{ url_for('production_lists.create') }}" class="d-flex align-items-center gap-2">
+  <input type="hidden" name="eve_item_id" value="{{ item.id }}">
+  <select name="universe_system_id" class="form-select form-select-sm" style="max-width:200px">
+    {% for hub in current_user.trade_hubs %}
+    <option value="{{ hub.id }}">{{ hub.name }}</option>
+    {% endfor %}
+  </select>
+  <input type="number" name="runs_count" value="1" min="1" class="form-control form-control-sm" style="width:80px">
+  <button type="submit" class="btn btn-sm btn-primary">Ajouter à la liste de production</button>
+</form>
+{% endif %}
+{% endblock %}

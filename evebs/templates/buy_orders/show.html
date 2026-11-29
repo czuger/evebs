@@ -1,0 +1,66 @@
+{% extends 'base.html' %}
+{% block content %}
+{% set localized_names = catalog_labels(buy_orders | map(attribute='eve_item_id')) %}
+<h2>Ordres d’achat</h2>
+<p class="text-muted small mb-3">Objets suivis dont les ordres d’achat sont rentables sur vos places de marché. Les coûts tiennent compte de vos <a href="{{ url_for('users.industry_modifications') }}">paramètres fiscaux de l’industrie</a>.</p>
+<div class="table-responsive-md">
+  <table class="table table-hover table-sm">
+    <tr>
+      <th>Place de marché</th>
+      <th>Objet</th>
+      <th class="text-center">Utilisation</th>
+      <th>Plan</th>
+      <th class="text-end">Coût + taxes / unité</th>
+      <th class="text-end">Meilleur prix d’achat / unité</th>
+      {% set st = user.sales_taxes or {} %}
+      <th class="text-end" data-bs-toggle="tooltip" data-bs-placement="top"
+          title="Taxe de vente : {{ st.get('sales_taxes', 0) }}% + marge de sécurité : {{ st.get('safety_tax', 0) }}% = {{ st.get('sales_taxes', 0) + st.get('safety_tax', 0) }}%">Taxe de vente / unité ⓘ</th>
+      <th class="text-end">Marge / unité</th>
+      <th class="text-end">Marge (%)</th>
+      <th class="text-end">Vol. d’achat</th>
+      <th class="text-end">Lot complet</th>
+      <th class="text-end">Marge par lot</th>
+    </tr>
+    {% for cp in buy_orders %}
+    {% if cp.buy_volume > cp.full_batch_amount * 2 %}
+    <tr class="table-success">
+    {% elif cp.buy_volume < cp.full_batch_amount %}
+    <tr class="table-danger">
+    {% else %}
+    <tr class="table-warning">
+    {% endif %}
+      <td class="trade_hub_name">{{ cp.trade_hub_name }}</td>
+      <td class="item_name">
+        <a href="{{ url_for('items.show', slug=cp.item_slug or cp.eve_item_id) }}">{{ localized_names.get(cp.eve_item_id, cp.item_name) }}</a>
+      </td>
+      <td class="text-nowrap text-center">
+        {% with eve_item_id = cp.eve_item_id %}{% include 'shared/_order_status_icons.html' %}{% endwith %}
+      </td>
+      <td>
+        {% with item_id = cp.eve_item_id, owned_label = 'ready', universe_system_id = cp.universe_system_id %}{% include 'shared/_bp_badges.html' %}{% endwith %}
+      </td>
+      <td class="text-end">
+        <a href="{{ url_for('production_costs.show', slug=cp.item_slug or cp.eve_item_id) }}" class="text-decoration-none">
+          {{ cp.total_cost_per_unit | isk }}
+        </a>
+      </td>
+      <td class="text-end">
+        <a href="{{ url_for('market_data.trade_hub_detail', item_id=cp.eve_item_id, trade_hub_id=cp.universe_system_id) }}" class="text-decoration-none">
+          {{ cp.buy_price | isk }}
+        </a>
+      </td>
+      <td class="text-end">{{ cp.sell_tax_per_unit | isk }}</td>
+      <td class="text-end">{{ cp.margin_per_unit | isk }}</td>
+      <td class="text-end">{{ cp.margin_pcent | pcent }}</td>
+      <td class="text-end">{{ cp.buy_volume | vol }}</td>
+      <td class="text-end">{{ cp.full_batch_amount | vol }}</td>
+      <td class="text-end">{{ cp.margin_full_batch | isk }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="12" class="text-center text-muted">Aucun ordre d’achat trouvé.</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% if pagination %}{% include 'shared/pagination.html' %}{% endif %}
+<script>document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => new bootstrap.Tooltip(el))</script>
+{% endblock %}

@@ -1,0 +1,224 @@
+{% extends 'base.html' %}
+{% block content %}
+
+<div class="d-flex align-items-center justify-content-between my-4">
+  <h1 class="mb-0">Objets</h1>
+  {% if items %}
+  <span class="badge bg-secondary fs-6" id="selected_count">
+    {{ item_ids | length }} selected
+  </span>
+  {% endif %}
+</div>
+
+{% if current_group %}
+<nav aria-label="Fil d’Ariane" class="mb-3">
+  <ol class="breadcrumb">
+    <li class="breadcrumb-item"><a href="{{ url_for('list_items.show') }}">Toutes les catégories</a></li>
+    {% for anc in current_group.ancestors() %}
+    <li class="breadcrumb-item">
+      <a href="{{ url_for('list_items.show', group_id=anc.id) }}">{{ anc.name }}</a>
+    </li>
+    {% endfor %}
+    <li class="breadcrumb-item active">{{ current_group.name }}</li>
+  </ol>
+</nav>
+{% endif %}
+
+{% if groups %}
+{% if current_group %}
+<div class="mb-3 d-flex gap-2">
+  <button class="btn btn-sm btn-outline-primary" id="select_group_btn" type="button"
+          data-group-id="{{ current_group.id }}">
+    Sélectionner tous les objets des sous-groupes
+  </button>
+  <button class="btn btn-sm btn-outline-danger" id="deselect_group_btn" type="button"
+          data-group-id="{{ current_group.id }}">
+    Désélectionner tous les objets des sous-groupes
+  </button>
+</div>
+{% endif %}
+<div class="row row-cols-2 row-cols-md-3 row-cols-lg-4 g-2 mb-4">
+  {% for group in groups %}
+  <div class="col">
+    <a href="{{ url_for('list_items.show', group_id=group.id) }}"
+       class="list-group-item list-group-item-action rounded border d-flex align-items-center gap-2 h-100">
+      <i class="fas fa-folder text-muted"></i>
+      <span>{{ group.name }}</span>
+    </a>
+  </div>
+  {% endfor %}
+</div>
+{% endif %}
+
+{% if items %}
+<div class="card">
+  <div class="card-header d-flex align-items-center justify-content-between">
+    <span class="fw-semibold">{{ current_group.name if current_group }}</span>
+    <div class="d-flex align-items-center gap-3">
+      <span class="text-muted small">{{ items | length }} objets</span>
+      <button class="btn btn-sm btn-outline-secondary" id="select_all_btn" type="button">Tout sélectionner</button>
+    </div>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <tbody>
+        {% for item in items %}
+        {% set checked = item.id in item_ids %}
+        <tr class="{% if checked %}table-primary{% endif %}" id="row_{{ item.id }}">
+          <td class="ps-3" style="width:1%">
+            <div class="form-check mb-0">
+              <input class="form-check-input item_checkbox" type="checkbox"
+                     item_id="{{ item.id }}"
+                     id="cb_{{ item.id }}"
+                     {% if checked %}checked{% endif %}>
+            </div>
+          </td>
+          <td>
+            <div class="d-flex align-items-center gap-3">
+              <img src="https://imageserver.eveonline.com/Type/{{ item.id }}_32.png"
+                   alt="" width="32" height="32">
+              <label class="form-check-label mb-0" for="cb_{{ item.id }}">
+                <a href="{{ url_for('items.show', slug=item.slug or item.id) }}" class="text-decoration-none stretched-link-sibling">
+                  {{ item.display_name }}
+                </a>
+                {% if item.faction %}
+                <span class="badge bg-warning text-dark ms-1">Faction</span>
+                {% endif %}
+              </label>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function() {
+  var countEl = document.getElementById('selected_count');
+  var selectAllBtn = document.getElementById('select_all_btn');
+  var checkboxes = Array.from(document.querySelectorAll('.item_checkbox'));
+
+  function updateCount() {
+    if (countEl) {
+      var selected = checkboxes.filter(function(cb) { return cb.checked; }).length;
+      countEl.textContent = selected + (selected > 1 ? ' sélectionnés' : ' sélectionné');
+    }
+  }
+
+  function syncBtnLabel() {
+    if (!selectAllBtn) return;
+    selectAllBtn.textContent = (checkboxes.length > 0 && checkboxes.every(function(cb) { return cb.checked; }))
+      ? 'Tout désélectionner' : 'Tout sélectionner';
+  }
+
+  function syncToServer(ids, state) {
+    var body = ids.map(function(id) { return 'ids=' + encodeURIComponent(id); }).join('&')
+      + '&check_state=' + encodeURIComponent(state);
+    fetch('/list_items/selection_change', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body
+    }).catch(function(err) {
+      var el = document.getElementById('error_area');
+      el.textContent = 'Impossible d’enregistrer la sélection.';
+      el.style.display = 'block';
+      setTimeout(function() { el.style.display = 'none'; }, 3000);
+    });
+  }
+
+  // Individual checkbox — browser has already updated .checked before change fires
+  checkboxes.forEach(function(cb) {
+    cb.addEventListener('change', function() {
+      var row = document.getElementById('row_' + this.getAttribute('item_id'));
+      if (row) row.classList.toggle('table-primary', this.checked);
+      syncToServer([this.getAttribute('item_id')], this.checked);
+      updateCount();
+      syncBtnLabel();
+    });
+  });
+
+  // Select all / Deselect all
+  if (selectAllBtn) {
+    syncBtnLabel();
+    selectAllBtn.addEventListener('click', function() {
+      var allChecked = checkboxes.length > 0 && checkboxes.every(function(cb) { return cb.checked; });
+      var target = !allChecked;
+      var toChange = checkboxes.filter(function(cb) { return cb.checked !== target; });
+      toChange.forEach(function(cb) {
+        cb.checked = target;
+        var row = document.getElementById('row_' + cb.getAttribute('item_id'));
+        if (row) row.classList.toggle('table-primary', target);
+      });
+      if (toChange.length > 0) {
+        syncToServer(toChange.map(function(cb) { return cb.getAttribute('item_id'); }), target);
+      }
+      updateCount();
+      syncBtnLabel();
+    });
+  }
+})();
+
+(function() {
+  var btn = document.getElementById('select_group_btn');
+  if (!btn) return;
+  btn.addEventListener('click', function() {
+    btn.disabled = true;
+    btn.textContent = 'Sélection en cours…';
+    fetch('/list_items/select_group', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'group_id=' + encodeURIComponent(btn.dataset.groupId)
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      if (data.ok) {
+        btn.textContent = 'Tous les objets sélectionnés (' + data.count + ')';
+        btn.classList.remove('btn-outline-primary');
+        btn.classList.add('btn-success');
+      }
+    })
+    .catch(function(err) {
+      btn.disabled = false;
+      btn.textContent = 'Sélectionner tous les objets des sous-groupes';
+      var el = document.getElementById('error_area');
+      if (el) { el.textContent = 'Impossible d’enregistrer la sélection.'; el.style.display = 'block'; setTimeout(function() { el.style.display = 'none'; }, 3000); }
+    });
+  });
+})();
+
+(function() {
+  var btn = document.getElementById('deselect_group_btn');
+  if (!btn) return;
+  btn.addEventListener('click', function() {
+    btn.disabled = true;
+    btn.textContent = 'Désélection en cours…';
+    fetch('/list_items/select_group', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'group_id=' + encodeURIComponent(btn.dataset.groupId) + '&check_state=false'
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(data) {
+      if (data.ok) {
+        btn.textContent = 'Tous les objets désélectionnés (' + data.count + ')';
+        btn.classList.remove('btn-outline-danger');
+        btn.classList.add('btn-success');
+      }
+    })
+    .catch(function(err) {
+      btn.disabled = false;
+      btn.textContent = 'Désélectionner tous les objets des sous-groupes';
+      var el = document.getElementById('error_area');
+      if (el) { el.textContent = 'Impossible d’enregistrer la sélection.'; el.style.display = 'block'; setTimeout(function() { el.style.display = 'none'; }, 3000); }
+    });
+  });
+})();
+</script>
+{% endblock %}
+

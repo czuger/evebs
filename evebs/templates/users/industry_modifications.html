@@ -1,0 +1,200 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="row mb-3">
+  <div class="col">
+    <h3>Ajustements industriels — {{ current_user.name }}</h3>
+    <p class="text-muted small">
+      Saisissez les taux en pourcentage. Par exemple, 5 correspond à 5 %.<br>
+      <strong>Indice de coût du système</strong>: taux fixé par CCP selon le niveau d’activité industrielle du système.<br>
+      <strong>Taxe de la SCC</strong>: supplément fixe de la Commission du commerce sécurisé sur toutes les tâches.<br>
+      <strong>Taxe d’activité</strong>: taxe appliquée par le propriétaire de la structure pour ce type de tâche.
+    </p>
+  </div>
+</div>
+
+<form action="{{ url_for('users.update_industry_modifications') }}" method="post">
+  {% set it = user.industry_modifications or {} %}
+  {% set mfg = it.get('manufacturing', {}) %}
+  {% set cpy = it.get('copying', {}) %}
+  {% set inv = it.get('invention', {}) %}
+  {% set mer = it.get('material_research', {}) %}
+  {% set ter = it.get('time_research', {}) %}
+
+  <div class="row row-cols-1 row-cols-md-2 g-3">
+    <div class="col">
+      <div class="card h-100">
+        <div class="card-header fw-semibold">Fabrication</div>
+        <div class="card-body">
+          <div class="row g-3">
+            <div class="col-12 col-md-6">
+              <label class="form-label">Indice de coût du système (%)</label>
+              <input type="number" name="mfg_sci" step="0.01" min="0" max="100" class="form-control"
+                     value="{{ mfg.get('system_cost_index', 5.0) }}">
+            </div>
+            <div class="col-12 col-md-6">
+              <label class="form-label">Taxe de la SCC (%)</label>
+              <input type="number" name="mfg_scc" step="0.01" min="0" max="100" class="form-control"
+                     value="{{ mfg.get('scc_tax', 4.0) }}">
+            </div>
+            <div class="col-12 col-md-6">
+              <label class="form-label">Taxe standard (%)</label>
+              <input type="number" name="mfg_std" step="0.01" min="0" max="100" class="form-control"
+                     value="{{ mfg.get('standard_tax', 1.0) }}">
+              <div class="form-text">Tâches de fabrication standard.</div>
+            </div>
+            <div class="col-12 col-md-6">
+              <label class="form-label">Taxe sur les capitaux (%)</label>
+              <input type="number" name="mfg_cap" step="0.01" min="0" max="100" class="form-control"
+                     value="{{ mfg.get('capital_tax', 1.0) }}">
+              <div class="form-text">Fabrication de vaisseaux capitaux et de leurs composants.</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="card h-100">
+        <div class="card-header fw-semibold">Recherche sur les matériaux (ME)</div>
+        <div class="card-body">
+          <div class="row g-3">
+            <div class="col-12 col-md-4">
+              <label class="form-label">Indice de coût du système (%)</label>
+              <input type="number" name="mer_sci" step="0.01" min="0" max="100" class="form-control"
+                     value="{{ mer.get('system_cost_index', 5.0) }}">
+            </div>
+            <div class="col-12 col-md-4">
+              <label class="form-label">Taxe de la SCC (%)</label>
+              <input type="number" name="mer_scc" step="0.01" min="0" max="100" class="form-control"
+                     value="{{ mer.get('scc_tax', 4.0) }}">
+            </div>
+            <div class="col-12 col-md-4">
+              <label class="form-label">Taxe de recherche sur les matériaux (%)</label>
+              <input type="number" name="mer_tax" step="0.01" min="0" max="100" class="form-control"
+                     value="{{ mer.get('material_tax', 1.0) }}">
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="card h-100">
+        <div class="card-header fw-semibold">Recherche sur le temps (TE)</div>
+        <div class="card-body">
+          <div class="row g-3">
+            <div class="col-12 col-md-4">
+              <label class="form-label">Indice de coût du système (%)</label>
+              <input type="number" name="ter_sci" step="0.01" min="0" max="100" class="form-control"
+                     value="{{ ter.get('system_cost_index', 5.0) }}">
+            </div>
+            <div class="col-12 col-md-4">
+              <label class="form-label">Taxe de la SCC (%)</label>
+              <input type="number" name="ter_scc" step="0.01" min="0" max="100" class="form-control"
+                     value="{{ ter.get('scc_tax', 4.0) }}">
+            </div>
+            <div class="col-12 col-md-4">
+              <label class="form-label">Taxe de recherche sur le temps (%)</label>
+              <input type="number" name="ter_tax" step="0.01" min="0" max="100" class="form-control"
+                     value="{{ ter.get('time_tax', 1.0) }}">
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="card h-100">
+        <div class="card-header fw-semibold">Copie</div>
+        <div class="card-body">
+          <div class="row g-3">
+            <div class="col-12 col-md-4">
+              <label class="form-label">Indice de coût du système (%)</label>
+              <input type="number" name="cpy_sci" step="0.01" min="0" max="100" class="form-control"
+                     value="{{ cpy.get('system_cost_index', 5.0) }}">
+            </div>
+            <div class="col-12 col-md-4">
+              <label class="form-label">Taxe de la SCC (%)</label>
+              <input type="number" name="cpy_scc" step="0.01" min="0" max="100" class="form-control"
+                     value="{{ cpy.get('scc_tax', 4.0) }}">
+            </div>
+            <div class="col-12 col-md-4">
+              <label class="form-label">Taxe de copie (%)</label>
+              <input type="number" name="cpy_tax" step="0.01" min="0" max="100" class="form-control"
+                     value="{{ cpy.get('copying_tax', 1.0) }}">
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="card h-100">
+        <div class="card-header fw-semibold">Invention</div>
+        <div class="card-body">
+          <div class="row g-3">
+            <div class="col-12 col-md-4">
+              <label class="form-label">Indice de coût du système (%)</label>
+              <input type="number" name="inv_sci" step="0.01" min="0" max="100" class="form-control"
+                     value="{{ inv.get('system_cost_index', 5.0) }}">
+            </div>
+            <div class="col-12 col-md-4">
+              <label class="form-label">Taxe de la SCC (%)</label>
+              <input type="number" name="inv_scc" step="0.01" min="0" max="100" class="form-control"
+                     value="{{ inv.get('scc_tax', 4.0) }}">
+            </div>
+            <div class="col-12 col-md-4">
+              <label class="form-label">Taxe d’invention (%)</label>
+              <input type="number" name="inv_tax" step="0.01" min="0" max="100" class="form-control"
+                     value="{{ inv.get('invention_tax', 1.0) }}">
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="card h-100">
+        <div class="card-header fw-semibold">Station industrielle actuelle</div>
+        <div class="card-body">
+          {% set cur = it.get('current_industry_station') %}
+          <label class="form-label">Station par défaut pour les composants à acheter</label>
+          <select name="current_industry_station" class="form-select">
+            <option value="">— Aucune —</option>
+            {% if stations %}
+            <optgroup label="Stations">
+              {% for st in stations %}
+              <option value="{{ st.id }}" {% if cur == st.id %}selected{% endif %}>{{ st.name or st.id }}</option>
+              {% endfor %}
+            </optgroup>
+            {% endif %}
+            {% if known_structures %}
+            <optgroup label="Structures">
+              {% for s in known_structures %}
+              <option value="{{ s.id }}" {% if cur == s.id %}selected{% endif %}>{{ s.name }}</option>
+              {% endfor %}
+            </optgroup>
+            {% endif %}
+            {% if unknown_structures %}
+            <optgroup label="Structures inconnues">
+              {% for u in unknown_structures %}
+              <option value="{{ u.id }}" {% if cur == u.id %}selected{% endif %}>{{ u.name }}</option>
+              {% endfor %}
+            </optgroup>
+            {% endif %}
+          </select>
+          <div class="form-text">Le stock de cette station est déduit par défaut dans
+            <a href="{{ url_for('components_to_buys.for_production') }}">Composants à acheter</a>.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <p class="text-muted small mt-3">Les paramètres des réactions se trouvent dans
+    <a href="{{ url_for('users.reaction_modifications') }}">Ajustements des réactions</a>.</p>
+
+  <div class="mb-4">
+    <button type="submit" class="btn btn-primary">Enregistrer</button>
+  </div>
+</form>
+{% endblock %}

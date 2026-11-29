@@ -1,0 +1,264 @@
+{% extends 'base.html' %}
+{% block content %}
+
+<div class="d-flex align-items-center gap-3 my-4">
+  <img src="https://imageserver.eveonline.com/Type/{{ item.id }}_64.png"
+       alt="{{ item.display_name }}" class="rounded">
+  <div>
+    <h1 class="mb-0">{{ item.display_name }}</h1>
+    {% if item.market_group %}
+    <span class="text-muted">{{ item.market_group.name }}</span>
+    {% endif %}
+    {% if item.faction %}
+    <span class="badge bg-warning text-dark ms-2">Faction</span>
+    {% endif %}
+    {% if item.blueprint %}
+    <div class="d-flex align-items-center gap-2 mt-1">
+      <span class="text-muted small">Produit par</span>
+      <img src="https://imageserver.eveonline.com/Type/{{ item.blueprint.id }}_64.png"
+           alt="" width="24" height="24" class="rounded">
+      <a href="{{ url_for('items.show', slug=bp_item.slug if bp_item and bp_item.slug else item.blueprint.id) }}"
+         class="text-decoration-none">{{ bp_name }}</a>
+    </div>
+    {% elif invented %}
+    <div class="d-flex align-items-center gap-2 mt-1">
+      <span class="text-muted small">Inventé à partir de</span>
+      <img src="https://imageserver.eveonline.com/Type/{{ invented.id }}_64.png"
+           alt="" width="24" height="24" class="rounded">
+      <a href="{{ url_for('items.show', slug=invented.slug or invented.id) }}"
+         class="text-decoration-none">{{ invented.name }}</a>
+    </div>
+    {% endif %}
+    {% if produces %}
+    <div class="d-flex align-items-center gap-2 mt-1 flex-wrap">
+      <span class="text-muted small">Entre dans la production de</span>
+      {% for p in produces %}<a href="{{ url_for('items.show', slug=p.slug or p.id) }}"
+         class="text-decoration-none">{{ p.name }}</a>{{ "," if not loop.last }}{% endfor %}
+      {% if produces_more %}<span class="text-muted small">+{{ produces_more }} autres</span>{% endif %}
+    </div>
+    {% endif %}
+    {% if invents %}
+    <div class="d-flex align-items-center gap-2 mt-1 flex-wrap">
+      <span class="text-muted small">Entre dans l’invention de</span>
+      {% for v in invents %}<a href="{{ url_for('items.show', slug=v.slug or v.id) }}"
+         class="text-decoration-none">{{ v.name }}</a>{{ "," if not loop.last }}{% endfor %}
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="row g-4">
+
+  <div class="col-lg-8">
+
+    {% if item.display_description %}
+    <div class="card mb-4">
+      <div class="card-body text-muted">{{ item.display_description | safe }}</div>
+    </div>
+    {% endif %}
+
+    {% macro money(value, href) -%}
+      {%- if value is none -%}—
+      {%- elif href -%}<a href="{{ href }}" class="text-decoration-none">{{ value | isk }}</a>
+      {%- else -%}{{ value | isk }}{%- endif -%}
+    {%- endmacro %}
+    {% macro price_row(label, value, href, prod_qtt, muted=False) -%}
+      <tr{% if muted %} class="text-muted fw-normal small"{% endif %}>
+        <td>{{ label }}</td>
+        <td class="text-end">{{ money(value, href) }}</td>
+        <td class="text-end">{{ money((value * prod_qtt) if (value is not none and prod_qtt) else None, href) }}</td>
+      </tr>
+    {%- endmacro %}
+
+    {% set pc_url = url_for('production_costs.show', slug=item.slug or item.id) %}
+    {% set jita_url = url_for('market_data.trade_hub_detail', item_id=item.id, trade_hub_id=jita.id) if jita else None %}
+    {% set universe_url = url_for('market_data.market_overview', item_id=item.id) %}
+    {% set prod_qtt = mfg.prod_qtt if mfg else None %}
+    <div class="card mb-4">
+      <div class="card-header fw-semibold d-flex align-items-center gap-2">
+        {% if mfg %}
+        {% if mfg.activity_type == 'reaction' %}
+        <span class="badge bg-info text-dark">Réaction</span>
+        {% else %}
+        <span class="badge bg-secondary">Fabrication</span>
+        {% endif %}
+        {{ mfg.prod_qtt | vol }} unités / lot &middot; {{ mfg.nb_runs }} cycle{{ 's' if mfg.nb_runs != 1 }}
+        {% else %}
+        Prix
+        {% endif %}
+      </div>
+
+      <div class="table-responsive">
+        <table class="table table-sm mb-0">
+          <thead>
+            <tr>
+              <th></th>
+              <th class="text-end">Par unité</th>
+              <th class="text-end">Par lot{% if mfg %} ({{ mfg.prod_qtt | vol }}){% endif %}</th>
+            </tr>
+          </thead>
+          <tbody class="fw-semibold">
+            {% if mfg %}{{ price_row('Coût de production', mfg.unit_total, pc_url, prod_qtt) }}{% endif %}
+            {{ price_row('Prix de vente bas à Jita', jita_min_sell, jita_url, prod_qtt, muted=True) }}
+            {{ price_row('Meilleur achat à Jita', jita_max_buy, jita_url, prod_qtt, muted=True) }}
+            {{ price_row('Vente minimale toutes régions', universe_min_sell, universe_url, prod_qtt, muted=True) }}
+            {{ price_row('Meilleur achat toutes régions', universe_max_buy, universe_url, prod_qtt, muted=True) }}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    {% if history %}
+    <div class="card mb-4">
+      <div class="card-header fw-semibold">Historique des prix — The Forge</div>
+      <div class="card-body">
+        <div style="height:300px"><canvas id="priceHistoryChart"></canvas></div>
+      </div>
+    </div>
+    {% endif %}
+
+  </div>
+
+  <div class="col-lg-4">
+
+    <div class="card">
+      <div class="card-header fw-semibold">Propriétés</div>
+      <div class="card-body">
+        <div class="row row-cols-2 g-3">
+          <div class="col">
+            <div class="text-muted small">Identifiant du type</div>
+            <div class="font-monospace">{{ item.id }}</div>
+          </div>
+          {% if item.blueprint %}
+          <div class="col">
+            <div class="text-muted small">Identifiant du plan</div>
+            <div class="font-monospace">{{ item.blueprint.id }}</div>
+          </div>
+          {% endif %}
+          {% if item.market_group %}
+          <div class="col">
+            <div class="text-muted small">Groupe de marché</div>
+            <div>
+              <a href="{{ url_for('list_items.show', group_id=item.market_group.id) }}" class="text-decoration-none">
+                {{ item.market_group.name }}
+              </a>
+              <div class="font-monospace text-muted small">{{ item.market_group.id }}</div>
+            </div>
+          </div>
+          {% if item.market_group.parent %}
+          <div class="col">
+            <div class="text-muted small">Groupe parent</div>
+            <div>
+              <a href="{{ url_for('list_items.show', group_id=item.market_group.parent.id) }}" class="text-decoration-none">
+                {{ item.market_group.parent.name }}
+              </a>
+              <div class="font-monospace text-muted small">{{ item.market_group.parent.id }}</div>
+            </div>
+          </div>
+          {% endif %}
+          {% endif %}
+          <div class="col">
+            <div class="text-muted small">Volume</div>
+            <div>{{ item.volume }} m³</div>
+          </div>
+          <div class="col">
+            <div class="text-muted small">Volume emballé</div>
+            <div>{{ item.packaged_volume }} m³</div>
+          </div>
+          <div class="col">
+            <div class="text-muted small">Masse</div>
+            <div>{{ item.mass }} kg</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    {% if current_user.is_authenticated %}
+    <div class="card mt-4">
+      <div class="card-header fw-semibold">Vos possessions</div>
+      <div class="card-body d-flex flex-column gap-2">
+        <div class="d-flex align-items-center justify-content-between">
+          <span class="text-muted small">Dans vos biens</span>
+          {% if has_asset %}<span class="badge bg-success">Oui</span>
+          {% else %}<span class="badge bg-secondary">Non</span>{% endif %}
+        </div>
+        {% if has_blueprint %}
+        <div class="d-flex align-items-center justify-content-between">
+          <span class="text-muted small">Plan possédé</span>
+          <span class="badge bg-success">Oui</span>
+        </div>
+        {% endif %}
+        {% if has_inv_blueprint %}
+        <div class="d-flex align-items-center justify-content-between">
+          <span class="text-muted small">Plan source possédé</span>
+          <span class="badge bg-success">Oui</span>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="card mt-4">
+      <div class="card-header fw-semibold">Liens internes</div>
+      <div class="card-body d-flex flex-wrap gap-2">
+        <a href="{{ url_for('price_forecasts.show', item_id=item.id) }}"
+           class="btn btn-sm btn-outline-secondary">Prévision de prix</a>
+        <a href="{{ url_for('sales_details.show', item_id=item.id) }}"
+           class="btn btn-sm btn-outline-secondary">Détail des ventes</a>
+        {% if current_user.is_authenticated and item.blueprint and item.blueprint.activity_type == 'manufacturing' and item.blueprint.is_invented_from_id is none %}
+        <a href="{{ url_for('blueprint_modifications.edit', blueprint_id=item.blueprint_id) }}"
+           class="btn btn-sm btn-outline-secondary">Ajustements des matériaux</a>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="card mt-4">
+      <div class="card-header fw-semibold">Liens externes</div>
+      <div class="card-body d-flex flex-wrap gap-2">
+        <a href="https://everef.net/type/{{ item.id }}" rel="noopener" target="_blank"
+           class="btn btn-sm btn-outline-secondary">everef.net</a>
+        <a href="https://www.adam4eve.eu/commodity.php?typeID={{ item.id }}" rel="noopener" target="_blank"
+           class="btn btn-sm btn-outline-secondary">Adam4EVE</a>
+        <a href="https://evemarketbrowser.com/region/0/type/{{ item.id }}" rel="noopener" target="_blank"
+           class="btn btn-sm btn-outline-secondary">EVE Market Browser</a>
+        <a href="https://evetycoon.com/market/{{ item.id }}" rel="noopener" target="_blank"
+           class="btn btn-sm btn-outline-secondary">EVE Tycoon</a>
+        <a href="https://www.jita.space/market/{{ item.id }}" rel="noopener" target="_blank"
+           class="btn btn-sm btn-outline-secondary">jita.space</a>
+      </div>
+    </div>
+
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}{% if history %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<script>
+  const H = {{ history | tojson }};
+  new Chart(document.getElementById('priceHistoryChart'), {
+    data: {
+      labels: H.map(d => d.date),
+      datasets: [
+        { type: 'line', label: 'Prix moyen', yAxisID: 'y',
+          data: H.map(d => d.average),
+          borderColor: '#0d6efd', borderWidth: 1.5, pointRadius: 0, tension: 0.1 },
+        { type: 'bar', label: 'Volume', yAxisID: 'y1',
+          data: H.map(d => d.volume),
+          backgroundColor: 'rgba(108,117,125,0.3)' },
+      ],
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      scales: {
+        y:  { position: 'left',  title: { display: true, text: 'Prix (ISK)' } },
+        y1: { position: 'right', grid: { drawOnChartArea: false },
+              title: { display: true, text: 'Volume' } },
+        x:  { ticks: { maxTicksLimit: 12 } },
+      },
+    },
+  });
+</script>
+{% endif %}{% endblock %}

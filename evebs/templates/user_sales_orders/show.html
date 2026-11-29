@@ -1,0 +1,36 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="d-flex align-items-center justify-content-between mb-3">
+  <h2 class="mb-0">Mes ordres de vente</h2>
+  <form action="{{ url_for('user_sales_orders.sync') }}" method="post" class="mb-0">
+    <button type="submit" class="btn btn-outline-secondary btn-sm">
+      Synchroniser les ordres{% if user.last_orders_download %} · dernière synchro. {{ user.last_orders_download.strftime('%Y-%m-%d %H:%M') }}{% endif %}
+    </button>
+  </form>
+</div>
+<p class="text-muted small mb-3">Vos ordres de vente actifs comparés au prix minimal du marché. Un écart positif indique une offre moins chère. La synchronisation ESI se fait à la demande.</p>
+<div class="table-responsive-md">
+  <table class="table">
+    <tr>
+      <th>Place de marché</th>
+      <th>Objet</th>
+      <th class="text-end">Mon prix</th>
+      <th class="text-end">Prix minimal</th>
+      <th class="text-end">Écart</th>
+      <th class="text-end">Marge (%)</th>
+    </tr>
+    {% for order in orders %}
+    <tr>
+      <td>{{ order.trade_hub_name }}</td>
+      <td><a href="{{ url_for('items.show', slug=order.eve_item_id) }}">{{ order.eve_item_name }}</a></td>
+      <td class="text-end">{{ order.my_price | isk }}</td>
+      <td class="text-end">{{ order.min_price | isk }}</td>
+      <td class="text-end">{{ order.price_delta | isk }}</td>
+      <td class="text-end">{{ order.min_price_margin_pcent | pcent }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="6" class="text-center text-muted">Aucun ordre.</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endblock %}

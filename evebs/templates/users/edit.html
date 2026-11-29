@@ -1,0 +1,160 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="row mb-3">
+  <div class="col">
+    <h3>Paramètres — {{ current_user.name }}</h3>
+  </div>
+</div>
+
+<form action="{{ url_for('users.update') }}" method="post">
+
+  <div class="card mb-3">
+    <div class="card-header">Filtres des ordres de vente</div>
+    <div class="card-body">
+      <div class="row">
+        <div class="col-12 col-md-4 mb-3">
+          <label for="min_margin_percent" class="form-label">Marge minimale (%)</label>
+          <input type="number" name="min_margin_percent" id="min_margin_percent"
+                 value="{{ (user.sell_orders_filtering or {}).get('min_margin_percent', 20) }}" class="form-control">
+          <div class="form-text">Masquer les objets dont le taux de marge est inférieur à ce seuil.</div>
+        </div>
+        <div class="col-12 col-md-4 mb-3">
+          <label for="min_batch_margin_amount" class="form-label">Marge minimale par lot (ISK)</label>
+          <input type="text" name="min_batch_margin_amount" id="min_batch_margin_amount"
+                 value="{{ '{:,}'.format((user.sell_orders_filtering or {}).get('min_batch_margin_amount', 5000000)).replace(',', ' ') }}"
+                 class="form-control">
+          <div class="form-text">Masquer les objets dont la marge par lot complet est inférieure à ce montant.</div>
+        </div>
+        <div class="col-12 col-md-4 mb-3">
+          <div class="form-check mt-2">
+            <input type="checkbox" name="sell_show_selected_items" id="sell_show_selected_items"
+                   class="form-check-input"
+                   {% if (user.sell_orders_filtering or {}).get('show_selected_items', False) %}checked{% endif %}>
+            <label for="sell_show_selected_items" class="form-check-label">Afficher seulement les objets sélectionnés</label>
+          </div>
+          <div class="form-text">Lorsque cette option est désactivée, tous les plans du jeu sont pris en compte.</div>
+        </div>
+        <div class="col-12 col-md-4 mb-3">
+          <div class="form-check mt-2">
+            <input type="checkbox" name="sell_hide_low_confidence" id="sell_hide_low_confidence"
+                   class="form-check-input"
+                   {% if (user.sell_orders_filtering or {}).get('hide_low_confidence', False) %}checked{% endif %}>
+            <label for="sell_hide_low_confidence" class="form-check-label">Masquer les prévisions de faible qualité</label>
+          </div>
+          <div class="form-text">Masquer les objets dont la prévision est incertaine ou très volatile.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card mb-3">
+    <div class="card-header">Filtres des routes commerciales</div>
+    <div class="card-body">
+      <div class="col-12 col-md-4 mb-3">
+        <div class="form-check mt-2">
+          <input type="checkbox" name="trade_buy_orders_only" id="trade_buy_orders_only"
+                 class="form-check-input"
+                 {% if (user.trade_route_filtering or {}).get('buy_orders_only', False) %}checked{% endif %}>
+          <label for="trade_buy_orders_only" class="form-check-label">Ordres d’achat uniquement</label>
+        </div>
+        <div class="form-text">Afficher uniquement les routes conclues par une vente immédiate à un ordre d’achat.</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card mb-3">
+    <div class="card-header">Filtres des ordres d’achat</div>
+    <div class="card-body">
+      {% set bof = user.buy_order_filtering or {} %}
+      <div class="row">
+        <div class="col-12 col-md-4 mb-3">
+          <label for="buy_min_margin_percent" class="form-label">Marge minimale (%)</label>
+          <input type="number" name="buy_min_margin_percent" id="buy_min_margin_percent"
+                 value="{{ bof.get('min_margin_percent', 20) }}" class="form-control">
+          <div class="form-text">Masquer les objets dont le taux de marge est inférieur à ce seuil.</div>
+        </div>
+        <div class="col-12 col-md-4 mb-3">
+          <label for="buy_min_batch_margin_amount" class="form-label">Marge minimale par lot (ISK)</label>
+          <input type="text" name="buy_min_batch_margin_amount" id="buy_min_batch_margin_amount"
+                 value="{{ '{:,}'.format(bof.get('min_batch_margin_amount', 5000000)).replace(',', ' ') }}"
+                 class="form-control">
+          <div class="form-text">Masquer les objets dont la marge par lot complet est inférieure à ce montant.</div>
+        </div>
+        <div class="col-12 col-md-4 mb-3">
+          <div class="form-check mt-2">
+            <input type="checkbox" name="buy_show_selected_items" id="buy_show_selected_items"
+                   class="form-check-input"
+                   {% if bof.get('show_selected_items', False) %}checked{% endif %}>
+            <label for="buy_show_selected_items" class="form-check-label">Afficher seulement les objets sélectionnés</label>
+          </div>
+          <div class="form-text">Lorsque cette option est désactivée, tous les plans du jeu sont pris en compte.</div>
+        </div>
+        <div class="col-12 col-md-4 mb-3">
+          <div class="form-check mt-2">
+            <input type="checkbox" name="buy_batch_cap" id="buy_batch_cap"
+                   class="form-check-input"
+                   {% if bof.get('batch_cap', False) %}checked{% endif %}>
+            <label for="buy_batch_cap" class="form-check-label">Limite de lot</label>
+          </div>
+          <div class="form-text">Limiter le nombre de cycles par plan pour le calcul d’un lot complet.</div>
+        </div>
+        <div class="col-12 col-md-4 mb-3">
+          <label for="buy_batch_cap_max_runs" class="form-label">Nombre maximal de cycles</label>
+          <input type="number" name="buy_batch_cap_max_runs" id="buy_batch_cap_max_runs"
+                 value="{{ bof.get('batch_cap_max_runs', 10) }}" class="form-control">
+          <div class="form-text">Utiliser au maximum ce nombre de cycles par plan pour le calcul d’un lot complet.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card mb-3">
+    <div class="card-header">Affichage</div>
+    <div class="card-body">
+      <div class="row">
+        <div class="col-12 col-md-4 mb-3">
+          <div class="form-check mt-2">
+            <input type="checkbox" name="watch_my_prices" id="watch_my_prices"
+                   class="form-check-input" {% if user.watch_my_prices %}checked{% endif %}>
+            <label for="watch_my_prices" class="form-check-label">Surveiller mes prix</label>
+          </div>
+          <div class="form-text">Mettre en évidence les objets pour lesquels vous avez des ordres de vente actifs.</div>
+        </div>
+        <div class="col-12 col-md-4 mb-3">
+          <div class="form-check mt-2">
+            <input type="checkbox" name="remove_occuped_places" id="remove_occuped_places"
+                   class="form-check-input" {% if user.remove_occuped_places %}checked{% endif %}>
+            <label for="remove_occuped_places" class="form-check-label">Masquer les emplacements occupés</label>
+          </div>
+          <div class="form-text">Masquer les objets déjà associés à un ordre de vente.</div>
+        </div>
+        <div class="col-12 col-md-4 mb-3">
+          <label for="sales_orders_show_margin_min" class="form-label">Marge minimale des ordres de vente (ISK)</label>
+          <input type="number" name="sales_orders_show_margin_min" id="sales_orders_show_margin_min"
+                 value="{{ user.sales_orders_show_margin_min or '' }}" class="form-control">
+          <div class="form-text">Masquer les ordres de vente dont la marge est inférieure à ce montant.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="mb-4">
+    <button type="submit" class="btn btn-primary">Enregistrer</button>
+  </div>
+
+</form>
+
+<div class="card mb-3">
+  <div class="card-header">Emplacement actuel</div>
+  <div class="card-body d-flex align-items-center gap-3">
+    {% if current_station %}
+      <span>{{ current_station.name }}</span>
+    {% else %}
+      <span class="text-muted">Aucune station synchronisée</span>
+    {% endif %}
+    <form action="{{ url_for('users.sync_location') }}" method="post" class="mb-0">
+      <button type="submit" class="btn btn-outline-secondary btn-sm">Synchroniser l’emplacement actuel</button>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,30 @@
+{% if pagination and pagination.pages > 1 %}
+{% set _args = dict(request.view_args or {}, **request.args.to_dict()) %}
+<nav>
+  <ul class="pagination">
+    {% if pagination.has_prev %}
+      <li class="page-item">
+        <a class="page-link" href="{{ url_for(request.endpoint, **dict(_args, page=pagination.prev_num)) }}">Précédent</a>
+      </li>
+    {% else %}
+      <li class="page-item disabled"><span class="page-link">Précédent</span></li>
+    {% endif %}
+    {% for p in pagination.iter_pages() %}
+      {% if p %}
+        <li class="page-item{% if p == pagination.page %} active{% endif %}">
+          <a class="page-link" href="{{ url_for(request.endpoint, **dict(_args, page=p)) }}">{{ p }}</a>
+        </li>
+      {% else %}
+        <li class="page-item disabled"><span class="page-link">…</span></li>
+      {% endif %}
+    {% endfor %}
+    {% if pagination.has_next %}
+      <li class="page-item">
+        <a class="page-link" href="{{ url_for(request.endpoint, **dict(_args, page=pagination.next_num)) }}">Suivant</a>
+      </li>
+    {% else %}
+      <li class="page-item disabled"><span class="page-link">Suivant</span></li>
+    {% endif %}
+  </ul>
+</nav>
+{% endif %}

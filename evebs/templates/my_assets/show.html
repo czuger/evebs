@@ -1,0 +1,142 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="d-flex align-items-center justify-content-between mb-3">
+  <h2 class="mb-0">Mes biens</h2>
+  <div class="d-flex align-items-center gap-2">
+    <button id="sync-btn" class="btn btn-outline-secondary btn-sm" onclick="startSync()">
+      Synchroniser les biens{% if user.last_assets_download %} · dernière synchro. {{ user.last_assets_download.strftime('%Y-%m-%d %H:%M') }}{% endif %}
+    </button>
+    <span id="sync-spinner" class="spinner-border spinner-border-sm text-secondary {% if not sync_running %}d-none{% endif %}" role="status" aria-label="Synchronisation en cours…"></span>
+  </div>
+</div>
+
+<p class="text-muted small mb-3">Objets et plans de vos hangars, synchronisés à la demande via ESI. Le stock de votre station par défaut est déduit de la liste des composants à acheter.</p>
+{% if stations or known_structures or unknown_structures %}
+{%- set station_ids = stations | map(attribute='id') | list %}
+{%- set is_station_selected = selected_location_id and selected_location_id in station_ids %}
+<form action="{{ url_for('my_assets.show') }}" method="get" class="mb-3">
+  <div class="d-flex align-items-center gap-2">
+    <select name="location_id" class="form-select" style="max-width:400px" onchange="this.form.submit()">
+      <option value="">— Tous les emplacements —</option>
+      {% if stations %}
+      <optgroup label="Stations">
+        {% for st in stations %}
+        <option value="{{ st.id }}" {% if selected_location_id == st.id %}selected{% endif %}>
+          {{ st.name or st.id }}
+        </option>
+        {% endfor %}
+      </optgroup>
+      {% endif %}
+      {% if known_structures %}
+      <optgroup label="Structures">
+        {% for s in known_structures %}
+        <option value="{{ s.id }}" {% if selected_location_id == s.id %}selected{% endif %}>
+          {{ s.name }}
+        </option>
+        {% endfor %}
+      </optgroup>
+      {% endif %}
+      {% if unknown_structures %}
+      <optgroup label="Structures inconnues">
+        {% for u in unknown_structures %}
+        <option value="{{ u.id }}" {% if selected_location_id == u.id %}selected{% endif %}>
+          {{ u.name }}
+        </option>
+        {% endfor %}
+      </optgroup>
+      {% endif %}
+    </select>
+{% if selected_location_id %}
+    <a href="{{ url_for('my_assets.show') }}" class="btn btn-outline-secondary btn-sm">Effacer</a>
+    {% endif %}
+    {% if is_station_selected %}
+    <form method="post" action="{{ url_for('my_assets.set_assets_station') }}" class="d-inline">
+      <input type="hidden" name="station_id" value="{{ selected_location_id }}">
+      {% if user.selected_assets_station_id == selected_location_id %}
+      <button type="submit" class="btn btn-sm btn-outline-primary" disabled>★ Par défaut</button>
+      {% else %}
+      <button type="submit" class="btn btn-sm btn-outline-primary">Définir par défaut</button>
+      {% endif %}
+    </form>
+    {% endif %}
+  </div>
+</form>
+{% endif %}
+
+{% if not locations %}
+<p class="text-muted">Aucun bien. Cliquez sur « Synchroniser les biens » pour les charger.</p>
+{% else %}
+
+{% for loc in locations %}
+<table class="table table-hover mb-4">
+  <thead class="table-dark">
+    <tr>
+      <th colspan="4">{{ loc.label }}</th>
+    </tr>
+    <tr>
+      <th>Objet</th>
+      <th class="text-end">Qté</th>
+      <th>Type</th>
+      <th>Indicateur</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for group in loc.groups %}
+    {% if group.container %}
+    <tr class="table-secondary">
+      <td colspan="4" class="ps-3 fst-italic text-muted small">
+        Contenu de : {{ group.container }}
+      </td>
+    </tr>
+    {% endif %}
+    {% for asset, item in group.rows %}
+    <tr {% if group.container %}class="ps-4"{% endif %}>
+      <td {% if group.container %}class="ps-4"{% endif %}>{{ item.display_name }}</td>
+      <td class="text-end">{{ asset.quantity }}</td>
+      <td>
+        {% if asset.is_blueprint_copy is none %}—
+        {% elif asset.is_blueprint_copy %}BPC
+        {% else %}BPO
+        {% endif %}
+      </td>
+      <td>{{ asset.location_flag or '—' }}</td>
+    </tr>
+    {% endfor %}
+    {% endfor %}
+  </tbody>
+</table>
+{% endfor %}
+
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  var _poll = null;
+
+  function startSync() {
+    document.getElementById('sync-btn').disabled = true;
+    document.getElementById('sync-spinner').classList.remove('d-none');
+    fetch("{{ url_for('my_assets.sync') }}", {method: 'POST'})
+      .then(function() { _poll = setInterval(pollStatus, 1000); });
+  }
+
+  function pollStatus() {
+    fetch("{{ url_for('my_assets.sync_status') }}")
+      .then(function(r) { return r.json(); })
+      .then(function(data) {
+        if (data.status !== 'running') {
+          clearInterval(_poll);
+          location.reload();
+        }
+      });
+  }
+
+  {% if sync_running %}
+  document.addEventListener('DOMContentLoaded', function() {
+    document.getElementById('sync-btn').disabled = true;
+    _poll = setInterval(pollStatus, 1000);
+  });
+  {% endif %}
+</script>
+{% endblock %}

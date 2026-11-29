@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% block content %}
+{% set localized_names = catalog_labels(rows | map(attribute='item_id')) %}
+<div class="d-flex align-items-center justify-content-between mb-3">
+  <h2 class="mb-0">Prix de vente bas à Jita</h2>
+  <form method="get" class="d-flex" role="search">
+    <input type="text" name="q" value="{{ q }}" class="form-control form-control-sm me-2" placeholder="Rechercher par nom d’objet">
+    <button type="submit" class="btn btn-outline-secondary btn-sm">Rechercher</button>
+  </form>
+</div>
+<p class="text-muted small mb-3">10ᵉ centile du prix de vente à Jita, par objet.</p>
+<div class="table-responsive-md">
+  <table class="table table-hover table-sm">
+    <tr>
+      <th>Objet</th>
+      <th>Groupe de marché</th>
+      <th class="text-end">Prix de vente bas</th>
+      <th>Mise à jour</th>
+    </tr>
+    {% for r in rows %}
+    <tr>
+      <td class="item_name">
+        <a href="{{ url_for('items.show', slug=r.item_slug or r.item_id) }}">{{ localized_names.get(r.item_id, r.item_name) }}</a>
+      </td>
+      <td>{{ r.market_group_name }}</td>
+      <td class="text-end">{{ r.min_sell_price | isk if r.min_sell_price is not none else '—' }}</td>
+      <td>{{ r.updated_at.strftime('%Y-%m-%d %H:%M') if r.updated_at else '—' }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="4" class="text-center text-muted">
+      {% if q %}Aucun objet ne correspond à « {{ q }} ».{% else %}Aucune donnée d’analyse.{% endif %}
+    </td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% if pagination %}{% include 'shared/pagination.html' %}{% endif %}
+{% endblock %}

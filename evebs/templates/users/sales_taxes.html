@@ -1,0 +1,47 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="row mb-3">
+  <div class="col">
+    <h3>Taxes de vente — {{ current_user.name }}</h3>
+    <p class="text-muted small">
+      Saisissez les taux en pourcentage. Ils servent à calculer le revenu net des ordres de vente.<br>
+      <strong>Frais de courtage</strong>: frais perçus par la place de marché ou la structure lors de la publication d’un ordre.<br>
+      <strong>Taxe de vente</strong>: taxe prélevée par CCP à la conclusion de la vente.<br>
+      <strong>Marge de sécurité</strong>: réserve pour tenir compte de la concurrence et des variations de prix.
+    </p>
+  </div>
+</div>
+
+<form action="{{ url_for('users.update_sales_taxes') }}" method="post">
+  {% set st = user.sales_taxes or {} %}
+
+  <div class="card mb-3">
+    <div class="card-header fw-semibold">Frais sur les ordres de vente</div>
+    <div class="card-body">
+      <div class="row g-3">
+        <div class="col-12 col-md-4">
+          <label class="form-label">Frais de courtage (%)</label>
+          <input type="number" name="broker_fee_taxes" step="0.01" min="0" max="100" class="form-control"
+                 value="{{ st.get('broker_fee_taxes', 2) }}">
+        </div>
+        <div class="col-12 col-md-4">
+          <label class="form-label">Taxe de vente (%)</label>
+          <input type="number" name="sales_taxes" step="0.01" min="0" max="100" class="form-control"
+                 value="{{ st.get('sales_taxes', 4) }}">
+        </div>
+        <div class="col-12 col-md-4">
+          <label class="form-label">Marge de sécurité (%)</label>
+          <input type="number" name="safety_tax" step="0.01" min="0" max="100" class="form-control"
+                 value="{{ st.get('safety_tax', 0) }}">
+        </div>
+      </div>
+      <p class="mt-3 mb-0 text-muted small">
+        Déduction totale sur le prix de vente :
+        <strong>{{ (st.get('broker_fee_taxes', 2) + st.get('sales_taxes', 4) + st.get('safety_tax', 0)) | round(2) }} %</strong>
+      </p>
+    </div>
+  </div>
+
+  <button type="submit" class="btn btn-primary">Enregistrer</button>
+</form>
+{% endblock %}

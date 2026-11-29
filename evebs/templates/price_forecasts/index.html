@@ -1,0 +1,66 @@
+{% extends 'base.html' %}
+{% macro conf_badge(c) -%}
+  {%- if c == 'high' %}<span class="badge bg-success">élevée</span>
+  {%- elif c == 'medium' %}<span class="badge bg-warning text-dark">moyenne</span>
+  {%- elif c %}<span class="badge bg-secondary">faible</span>
+  {%- else %}—{% endif -%}
+{%- endmacro %}
+{% block content %}
+{% set localized_names = catalog_labels(rows | map(attribute='item_id')) %}
+<div class="d-flex align-items-center justify-content-between mb-3">
+  <h2 class="mb-0">Prévisions de prix</h2>
+  <form method="get" class="d-flex" role="search">
+    <input type="text" name="q" value="{{ q }}" class="form-control form-control-sm me-2" placeholder="Rechercher par nom d’objet">
+    <button type="submit" class="btn btn-outline-secondary btn-sm">Rechercher</button>
+  </form>
+</div>
+<p class="text-muted small mb-3">Régression linéaire à trois jours à partir des ventes réalisées à Jita. Le prix pondéré par le volume et le volume quotidien sont calculés sur deux périodes de 7 et 30 jours. Les colonnes d’écart comparent les deux prévisions.</p>
+<div class="table-responsive-md">
+  <table class="table table-hover table-sm align-middle">
+    <thead>
+      <tr>
+        <th></th>
+        <th class="text-center border-start" colspan="6">Prix (J+3)</th>
+        <th class="text-center border-start" colspan="4">Volume (J+3)</th>
+      </tr>
+      <tr>
+        <th>Objet</th>
+        <th class="text-end border-start">Période de 7 j</th>
+        <th class="text-end">Période de 30 j</th>
+        <th class="text-end">|Écart|</th>
+        <th class="text-end">|Écart (%)|</th>
+        <th class="text-center">Confiance 7 j</th>
+        <th class="text-center">Confiance 30 j</th>
+        <th class="text-end border-start">Période de 7 j</th>
+        <th class="text-end">Période de 30 j</th>
+        <th class="text-center">Confiance 7 j</th>
+        <th class="text-center">Confiance 30 j</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for r in rows %}
+    <tr>
+      <td class="item_name">
+        <a href="{{ url_for('price_forecasts.show', item_id=r.item_id) }}">{{ localized_names.get(r.item_id, r.item_name) }}</a>
+      </td>
+      <td class="text-end font-monospace border-start">{{ r.price_7d | isk if r.price_7d is not none else '—' }}</td>
+      <td class="text-end font-monospace">{{ r.price_30d | isk if r.price_30d is not none else '—' }}</td>
+      <td class="text-end font-monospace">{{ r.spread | isk if r.spread is not none else '—' }}</td>
+      <td class="text-end font-monospace">{{ r.spread_pct | pcent if r.spread_pct is not none else '—' }}</td>
+      <td class="text-center">{{ conf_badge(r.price_conf_7d) }}</td>
+      <td class="text-center">{{ conf_badge(r.price_conf_30d) }}</td>
+      <td class="text-end font-monospace border-start">{{ r.vol_7d | vol if r.vol_7d is not none else '—' }}</td>
+      <td class="text-end font-monospace">{{ r.vol_30d | vol if r.vol_30d is not none else '—' }}</td>
+      <td class="text-center">{{ conf_badge(r.vol_conf_7d) }}</td>
+      <td class="text-center">{{ conf_badge(r.vol_conf_30d) }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="11" class="text-center text-muted">
+      {% if q %}Aucun objet ne correspond à « {{ q }} ».{% else %}Aucune donnée prévisionnelle.{% endif %}
+    </td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% if pagination %}{% include 'shared/pagination.html' %}{% endif %}
+{% endblock %}

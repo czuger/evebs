@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h4 class="mb-0">Mes tâches industrielles</h4>
+  <div class="d-flex align-items-center gap-3">
+    {% if user.last_industry_jobs_download %}
+      <small class="text-muted">Dernière synchronisation : {{ user.last_industry_jobs_download.strftime('%Y-%m-%d %H:%M') }}</small>
+    {% endif %}
+    <form method="post" action="{{ url_for('industry_jobs.refresh') }}">
+      <button type="submit" class="btn btn-sm btn-outline-secondary">Actualiser</button>
+    </form>
+  </div>
+</div>
+
+{% if active_counts_by_label %}
+  {% set activity_colors = {'Fabrication': 'success', 'Copie': 'primary', 'Invention': 'danger'} %}
+  <div class="mb-3 d-flex flex-wrap gap-2 align-items-center">
+    <span class="text-muted small">Tâches actives :</span>
+    {% for label, count in active_counts_by_label.items() %}
+      <span class="badge bg-{{ activity_colors.get(label, 'secondary') }}">{{ label }}: {{ count }}</span>
+    {% endfor %}
+  </div>
+{% endif %}
+
+{% if not jobs %}
+  <p class="text-muted">Aucune tâche industrielle. Cliquez sur « Actualiser » pour synchroniser les données ESI.</p>
+{% else %}
+<div class="table-responsive-md">
+  {% set status_labels = {'active': 'En cours', 'paused': 'En pause', 'delivered': 'Livrée',
+                          'cancelled': 'Annulée', 'reverted': 'Rétablie', 'ready': 'Prête'} %}
+  <table class="table table-sm table-hover align-middle">
+    <thead class="table-light">
+      <tr>
+        <th>Activité</th>
+        <th>État</th>
+        <th>Objet</th>
+        <th class="text-end">Cycles</th>
+        <th class="text-end">Coût</th>
+        <th>Début</th>
+        <th>Fin</th>
+        <th>Temps restant</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for job in jobs %}
+        {% set item = items_by_type_id.get(job.product_type_id) %}
+        {% set status_class = {
+            'active':    'success',
+            'paused':    'warning',
+            'delivered': 'secondary',
+            'cancelled': 'secondary',
+            'reverted':  'secondary',
+        }.get(job.status, 'secondary') %}
+        <tr>
+          <td>{{ activity_labels.get(job.activity_id, job.activity_id) }}</td>
+          <td><span class="badge bg-{{ status_class }}">{{ status_labels.get(job.status, 'Inconnu') }}</span></td>
+          <td>
+            {% if item %}
+              <img src="https://images.evetech.net/types/{{ item.id }}/{{ 'icon' if job.activity_id in [1, 9] else 'bp' }}" width="24" height="24" class="me-1">
+              {{ item.display_name }}
+            {% else %}
+              <span class="text-muted">type {{ job.product_type_id }}</span>
+            {% endif %}
+          </td>
+          <td class="text-end">{{ job.runs }}</td>
+          <td class="text-end">
+            {% if job.cost %}{{ job.cost | isk }}{% else %}—{% endif %}
+          </td>
+          <td>
+            {% if job.start_date %}{{ job.start_date.strftime('%Y-%m-%d %H:%M') }}{% else %}—{% endif %}
+          </td>
+          <td>
+            {% if job.end_date %}{{ job.end_date.strftime('%Y-%m-%d %H:%M') }}{% else %}—{% endif %}
+          </td>
+          <td>
+            {% if job.status == 'active' and job.end_date %}
+              {% set delta = job.end_date - now() %}
+              {% if delta.total_seconds() > 0 %}
+                {% set h = (delta.total_seconds() // 3600) | int %}
+                {% set m = ((delta.total_seconds() % 3600) // 60) | int %}
+                {{ h }}h {{ m }}m
+              {% else %}
+                <span class="text-success">Terminé</span>
+              {% endif %}
+            {% else %}
+              —
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% if pagination %}{% include 'shared/pagination.html' %}{% endif %}
+{% endif %}
+{% endblock %}

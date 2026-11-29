@@ -1,0 +1,80 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="row mb-3">
+  <div class="col">
+    <h3>Ajustements des réactions — {{ current_user.name }}</h3>
+    <p class="text-muted small">
+      Saisissez les taux en pourcentage. La taxe totale d’une tâche de réaction comprend l’indice de coût du système, la taxe de la SCC et la taxe de réaction.<br>
+      <strong>L’ajustement de consommation</strong> modifie la quantité de composants à acheter pour les réactions. Saisissez une valeur <strong>négative</strong> pour appliquer une réduction. Une valeur positive est ramenée à zéro.
+    </p>
+  </div>
+</div>
+
+<form action="{{ url_for('users.update_reaction_modifications') }}" method="post">
+  {% set rm = user.reaction_modifications or {} %}
+
+  <div class="card mb-3">
+    <div class="card-header fw-semibold">Réaction</div>
+    <div class="card-body">
+      <div class="row g-3">
+        <div class="col-12 col-md-3">
+          <label class="form-label">Indice de coût du système (%)</label>
+          <input type="number" name="rxn_sci" step="0.01" min="0" max="100" class="form-control"
+                 value="{{ rm.get('system_cost_index', 5) }}">
+        </div>
+        <div class="col-12 col-md-3">
+          <label class="form-label">Taxe de la SCC (%)</label>
+          <input type="number" name="rxn_scc" step="0.01" min="0" max="100" class="form-control"
+                 value="{{ rm.get('scc_tax', 4) }}">
+        </div>
+        <div class="col-12 col-md-3">
+          <label class="form-label">Taxe de réaction (%)</label>
+          <input type="number" name="rxn_tax" step="0.01" min="0" max="100" class="form-control"
+                 value="{{ rm.get('reaction_tax', 1) }}">
+        </div>
+        <div class="col-12 col-md-3">
+          <label class="form-label">Consommation de matériaux (%)</label>
+          <input type="number" name="rxn_material_consumption" step="0.01" max="0" class="form-control"
+                 value="{{ rm.get('material_consumption', 0) }}">
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card mb-3">
+    <div class="card-header fw-semibold">Station de réaction actuelle</div>
+    <div class="card-body">
+      {% set cur = rm.get('current_reaction_station') %}
+      <label class="form-label">Station de réaction</label>
+      <select name="current_reaction_station" class="form-select">
+        <option value="">— Aucune —</option>
+        {% if stations %}
+        <optgroup label="Stations">
+          {% for st in stations %}
+          <option value="{{ st.id }}" {% if cur == st.id %}selected{% endif %}>{{ st.name or st.id }}</option>
+          {% endfor %}
+        </optgroup>
+        {% endif %}
+        {% if known_structures %}
+        <optgroup label="Structures">
+          {% for s in known_structures %}
+          <option value="{{ s.id }}" {% if cur == s.id %}selected{% endif %}>{{ s.name }}</option>
+          {% endfor %}
+        </optgroup>
+        {% endif %}
+        {% if unknown_structures %}
+        <optgroup label="Structures inconnues">
+          {% for u in unknown_structures %}
+          <option value="{{ u.id }}" {% if cur == u.id %}selected{% endif %}>{{ u.name }}</option>
+          {% endfor %}
+        </optgroup>
+        {% endif %}
+      </select>
+      <div class="form-text">Le stock de cette station est déduit par défaut dans
+        <a href="{{ url_for('components_to_buys.for_reaction') }}">Composants à acheter (réactions)</a>.</div>
+    </div>
+  </div>
+
+  <button type="submit" class="btn btn-primary">Enregistrer</button>
+</form>
+{% endblock %}

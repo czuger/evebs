@@ -28,7 +28,10 @@ coverage
 .idea
 
 config/omniauth.yaml
-items_tree.json
+config/config.json
+config/dev_config.json
+config/production_config.json
+data/oldies/items_tree.json
 
 omniauth.yml
 character_id.txt
@@ -46,7 +49,24 @@ sitemap.xml.gz
 data/regions_data.yaml
 data/trade_volume_estimation.json_stream
 
-data/regional_sales_volumes.json_stream
+data/oldies/regional_sales_volumes.json_stream
 data/regional_sales_volumes_*.json_stream
 
 log/
+logs/
+/data/eve_static_data/
+/oldies/
+/evebs.egg-info/
+/next_steps.txt
+/data/oldies/market_orders.csv
+
+*.pyc
+__pycache__/
+.DS_Store
+.coverage
+
+process/datadata/manufacturing_tree.json
+/process/data/regional_sales_volumes.json_stream
+/data/manufacturing_tree.json
+/process/data/cpp_market_prices.yaml
+todo.txt

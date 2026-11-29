@@ -1,0 +1,14 @@
+{% extends 'base.html' %}
+{% block content %}
+
+<div class="d-flex align-items-center gap-3 my-4">
+  <img src="https://imageserver.eveonline.com/Type/{{ item.id }}_64.png"
+       alt="{{ item.display_name }}" class="rounded">
+  <div>
+    <h1 class="mb-0">{{ item.display_name }} — Aperçu du marché</h1>
+    <p class="text-muted small mb-0 mt-1">Meilleurs ordres d’achat et de vente toutes régions confondues. Les données ESI sont actualisées toutes les 15 minutes environ.</p>
+  </div>
+</div>
+
+{% include 'market_data/_order_tables.html' %}
+{% endblock %}

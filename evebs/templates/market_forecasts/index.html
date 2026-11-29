@@ -1,0 +1,57 @@
+{% extends 'base.html' %}
+{% macro quality_icon(label) -%}
+  {%- if label == 'Very Stable' %}<i class="fas fa-check-circle text-success" data-bs-toggle="tooltip" title="{{ quality_label(label) }}"></i>
+  {%- elif label == 'Normal' %}<i class="fas fa-circle text-primary" data-bs-toggle="tooltip" title="{{ quality_label(label) }}"></i>
+  {%- elif label == 'Uncertain' %}<i class="fas fa-exclamation-circle text-warning" data-bs-toggle="tooltip" title="{{ quality_label(label) }}"></i>
+  {%- elif label == 'Highly Volatile' %}<i class="fas fa-bolt text-danger" data-bs-toggle="tooltip" title="{{ quality_label(label) }}"></i>
+  {%- else %}<i class="fas fa-question-circle text-muted" data-bs-toggle="tooltip" title="{{ quality_label(label) }}"></i>{% endif -%}
+{%- endmacro %}
+{% block content %}
+{% set localized_names = catalog_labels(rows | map(attribute='item_id')) %}
+<div class="d-flex align-items-center justify-content-between mb-3">
+  <h2 class="mb-0">Prévisions de marché</h2>
+  <form method="get" class="d-flex" role="search">
+    <input type="text" name="q" value="{{ q }}" class="form-control form-control-sm me-2" placeholder="Rechercher par nom d’objet">
+    <button type="submit" class="btn btn-outline-secondary btn-sm">Rechercher</button>
+  </form>
+</div>
+<p class="text-muted small mb-3">Prévisions Prophet à cinq jours pour The Forge. Les prix moyen et minimal et le volume correspondent au jour le plus proche. Les résultats sont classés par volume prévisionnel.</p>
+<div class="table-responsive-md">
+  <table class="table table-hover table-sm align-middle">
+    <thead>
+      <tr>
+        <th>Objet</th>
+        <th class="text-end">Jour de prévision</th>
+        <th class="text-end">Prix moyen</th>
+        <th class="text-end">Prix minimal</th>
+        <th class="text-end">Prix maximal</th>
+        <th class="text-end">Volume</th>
+        <th class="text-center">Tendance</th>
+        <th class="text-center">Qualité</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for r in rows %}
+    <tr>
+      <td class="item_name">
+        <a href="{{ url_for('market_forecasts.show', type_id=r.item_id) }}">{{ localized_names.get(r.item_id, r.item_name) }}</a>
+      </td>
+      <td class="text-end">{{ r.forecast_date }}</td>
+      <td class="text-end font-monospace">{{ r.avg_predicted | isk if r.avg_predicted is not none else '—' }}</td>
+      <td class="text-end font-monospace">{{ r.low_predicted | isk if r.low_predicted is not none else '—' }}</td>
+      <td class="text-end font-monospace">{{ r.high_predicted | isk if r.high_predicted is not none else '—' }}</td>
+      <td class="text-end font-monospace">{{ r.vol_predicted | vol if r.vol_predicted is not none else '—' }}</td>
+      <td class="text-center">{% with tendency = price_direction_tendency(r.price_direction) %}{% include 'shared/_tendency_icon.html' %}{% endwith %}</td>
+      <td class="text-center">{{ quality_icon(prediction_quality(r.price_spread_pct)) }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="8" class="text-center text-muted">
+      {% if q %}Aucun objet ne correspond à « {{ q }} ».{% else %}Aucune donnée prévisionnelle.{% endif %}
+    </td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% if pagination %}{% include 'shared/pagination.html' %}{% endif %}
+<script>document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => new bootstrap.Tooltip(el))</script>
+{% endblock %}

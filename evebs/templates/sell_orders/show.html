@@ -1,0 +1,75 @@
+{% extends 'base.html' %}
+{% block content %}
+{% set localized_names = catalog_labels(sell_orders | map(attribute='eve_item_id')) %}
+<h2>Ordres de vente</h2>
+<p class="text-muted small mb-3">Objets dont vous possédez les plans et dont la fabrication est rentable au dernier jour de la prévision Prophet à cinq jours pour Jita. Les coûts tiennent compte de vos <a href="{{ url_for('users.industry_modifications') }}">paramètres fiscaux de l’industrie</a> et les frais de vos <a href="{{ url_for('users.sales_taxes') }}">paramètres fiscaux sur les ventes</a>.</p>
+<div class="table-responsive-md">
+  <table class="table table-hover table-sm">
+    <tr>
+      <th>Objet</th>
+      <th class="text-center">Utilisation</th>
+      <th>Plan</th>
+      <th class="text-end">Coût + taxes / unité</th>
+      <th class="text-end">Prix prévisionnel / unité</th>
+      <th class="text-center">Tendance</th>
+      {% set st = user.sales_taxes or {} %}
+      <th class="text-end" data-bs-toggle="tooltip" data-bs-placement="top"
+          title="Courtage : {{ st.get('broker_fee_taxes', 0) }}% + taxe de vente : {{ st.get('sales_taxes', 0) }}% + marge de sécurité : {{ st.get('safety_tax', 0) }}% = {{ st.get('broker_fee_taxes', 0) + st.get('sales_taxes', 0) + st.get('safety_tax', 0) }}%">Frais de vente / unité ⓘ</th>
+      <th class="text-end">Marge / unité</th>
+      <th class="text-end">Marge (%)</th>
+      <th class="text-end">Vol. prévisionnel</th>
+      <th class="text-end">Vendu (7 j)</th>
+      <th class="text-end" data-bs-toggle="tooltip" title="Lot de production plafonné au volume prévisionnel">Lot complet</th>
+      <th class="text-end">Marge par lot</th>
+    </tr>
+    {% for cp in sell_orders %}
+    {% if cp.sell_volume > cp.full_batch_raw * 2 %}
+    <tr class="table-success">
+    {% elif cp.sell_volume < cp.full_batch_raw %}
+    <tr class="table-danger">
+    {% else %}
+    <tr class="table-warning">
+    {% endif %}
+      <td class="item_name">
+        <a href="{{ url_for('items.show', slug=cp.item_slug or cp.eve_item_id) }}">{{ localized_names.get(cp.eve_item_id, cp.item_name) }}</a>
+      </td>
+      <td class="text-nowrap text-center">
+        {% with eve_item_id = cp.eve_item_id %}{% include 'shared/_order_status_icons.html' %}{% endwith %}
+      </td>
+      <td>
+        {% with item_id = cp.eve_item_id, owned_label = 'ready', universe_system_id = cp.universe_system_id %}{% include 'shared/_bp_badges.html' %}{% endwith %}
+      </td>
+      <td class="text-end">
+        <a href="{{ url_for('production_costs.show', slug=cp.item_slug or cp.eve_item_id) }}" class="text-decoration-none">
+          {{ cp.total_cost_per_unit | isk }}
+        </a>
+      </td>
+      <td class="text-end">
+        <a href="{{ url_for('market_forecasts.show', type_id=cp.eve_item_id) }}" class="text-decoration-none">
+          {{ cp.sell_price | isk }}
+        </a>
+        {% set quality = prediction_quality(cp.price_spread_pct) %}
+        {% if quality in ['Uncertain', 'Highly Volatile'] %}
+        <i class="fas fa-exclamation-triangle text-warning ms-1" data-bs-toggle="tooltip"
+           title="Prévision de faible qualité ({{ quality_label(quality) }})"></i>
+        {% endif %}
+      </td>
+      <td class="text-center">
+        {% with tendency = price_direction_tendency(cp.price_direction) %}{% include 'shared/_tendency_icon.html' %}{% endwith %}
+      </td>
+      <td class="text-end">{{ cp.sell_fee_per_unit | isk }}</td>
+      <td class="text-end">{{ cp.margin_per_unit | isk }}</td>
+      <td class="text-end">{{ cp.margin_pcent | pcent }}</td>
+      <td class="text-end">{{ cp.sell_volume | vol }}</td>
+      <td class="text-end">{{ cp.sold_7d | vol }}</td>
+      <td class="text-end">{{ cp.full_batch_amount | vol }}</td>
+      <td class="text-end">{{ cp.margin_full_batch | isk }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="13" class="text-center text-muted">Aucun ordre de vente trouvé. Synchronisez vos plans et vérifiez vos paramètres fiscaux.</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% if pagination %}{% include 'shared/pagination.html' %}{% endif %}
+<script>document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => new bootstrap.Tooltip(el))</script>
+{% endblock %}
