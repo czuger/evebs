@@ -41,8 +41,8 @@ pip install -e ".[test]"
 python scripts/create_user_and_db.py
 python scripts/create_user_and_db.py --test
 
-# Build the Docker image (web `app-eve` + daemon `app-eve-daemon`, see README.md)
-docker compose -f docker/docker-compose.yml build app-eve
+# Build the Docker image (web `app-eve` + daemon `app-eve-daemon`) for the server, and deploy it
+make image                          # make deploy: build, ship over ssh, nginx, migrate, restart; make help
 
 # Run the development server and the daemon (two terminals)
 flask --app evebs.web.wsgi run --debug

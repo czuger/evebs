@@ -1,0 +1,10 @@
+# Only the code and its dependency list enter the image; never config/ (credentials), logs/,
+# data/ (the SDE, mounted from the host) nor the tests.
+*
+!pyproject.toml
+!alembic.ini
+!evebs/
+!scripts/
+!migrations/
+**/__pycache__
+**/*.pyc
