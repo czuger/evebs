@@ -5,7 +5,7 @@ from datetime import date, datetime
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import text
 
-from evebs.models import (
+from evebs.core.models import (
     Blueprint,
     EveItem,
     EveItemsSavedList,

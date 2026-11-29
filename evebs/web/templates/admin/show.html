@@ -1,0 +1,106 @@
+{% extends 'base.html' %}
+{% block head %}<meta http-equiv="refresh" content="10">{% endblock %}
+{% macro when(value) %}{{ value.strftime('%Y-%m-%d %H:%M:%S') ~ ' UTC' if value else '—' }}{% endmacro %}
+{% block content %}
+<h2>Outils d’administration</h2>
+
+{% if not overview %}
+<div class="alert alert-danger">Redis est injoignable : l’état du démon n’est pas disponible.</div>
+{% else %}
+{% set current = overview.current %}
+<div class="card mb-3">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <span>Démon</span>
+    <span class="badge {{ 'bg-success' if overview.process == 'running' else 'bg-danger' }}">{{ overview.process_label }}</span>
+  </div>
+  <div class="card-body small">
+    {% if current %}
+    <div>Processus {{ current.pid or '—' }} sur {{ current.host or '—' }}, démarré le {{ when(current.started_at) }}</div>
+    <div>Dernier battement : {{ when(current.heartbeat) }}</div>
+    {% if current.status == 'working' %}
+    <div>En cours : <strong>{{ label(current.unit_kind) }}</strong> ({{ current.unit_reason }}) depuis {{ when(current.unit_since) }}</div>
+    {% elif current.status == 'waiting' %}
+    <div>En attente jusqu’à {{ when(current.until) }}</div>
+    {% endif %}
+    {% else %}
+    <div class="text-muted">Le démon n’a jamais démarré.</div>
+    {% endif %}
+  </div>
+</div>
+
+<h4>Tâches planifiées</h4>
+<div class="table-responsive-md mb-3">
+<table class="table table-sm align-middle">
+  <tr><th>Tâche</th><th>Dernière exécution</th><th>Prochaine échéance</th><th>État</th><th></th></tr>
+  {% for kind in scheduled_kinds %}
+  {% set campaign = overview.campaigns.get(kind) %}
+  <tr>
+    <td>{{ label(kind) }}</td>
+    <td>{{ when(last_runs.get(kind)) }}{% if kind == 'market_refresh' %}<br><small class="text-muted">toutes régions : {{ when(last_runs.get('market_refresh_all')) }}</small>{% endif %}</td>
+    {% set due = current.schedule.get(kind) if current else None %}
+    <td>{{ (due[:19] | replace('T', ' ')) ~ ' UTC' if due else '—' }}</td>
+    <td class="small">
+      {% if kind in overview.forced %}<span class="badge bg-info">lancement demandé</span>{% endif %}
+      {% if kind in overview.paused %}<span class="badge bg-warning text-dark">en pause après échec</span>{% endif %}
+      {% if campaign %}<span class="badge bg-secondary">{{ campaign.done }} objets traités</span>{% endif %}
+    </td>
+    <td>
+      <form method="post" action="{{ url_for('admin.run_now', kind=kind) }}" class="d-flex gap-1 mb-0">
+        {% if kind == 'market_refresh' %}
+        <select name="regions" class="form-select form-select-sm w-auto">
+          <option value="hub">hubs</option>
+          <option value="all">toutes les régions</option>
+        </select>
+        {% endif %}
+        <button type="submit" class="btn btn-outline-primary btn-sm">Lancer maintenant</button>
+      </form>
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+</div>
+
+<h4>Demandes en attente</h4>
+{% if overview.waiting %}
+<ul class="list-group mb-3">
+  {% for r in overview.waiting %}
+  <li class="list-group-item small">n°{{ r.id }} · {{ r.label }} · personnage {{ r.user_id or '—' }} · {{ when(r.submitted_at) }}</li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="text-muted small">Aucune.</p>
+{% endif %}
+
+<h4>Dernières demandes</h4>
+<div class="table-responsive-md mb-3">
+<table class="table table-sm small">
+  <tr><th>N°</th><th>Type</th><th>Personnage</th><th>Statut</th><th>Déposée</th><th>Terminée</th><th>Message</th></tr>
+  {% for r in overview.recent %}
+  <tr>
+    <td>{{ r.id }}</td><td>{{ r.label }}</td><td>{{ r.user_id or '—' }}</td>
+    <td>{{ r.status_label }}{% if r.progress and r.open %} · {{ r.progress }}{% endif %}</td>
+    <td>{{ when(r.submitted_at) }}</td><td>{{ when(r.finished_at) }}</td>
+    <td>{{ r.message }}{% if r.error %}<br><code>{{ r.error }}</code>{% endif %}</td>
+  </tr>
+  {% endfor %}
+</table>
+</div>
+
+<h4>Journal du démon</h4>
+<div class="table-responsive-md mb-3">
+<table class="table table-sm small">
+  <tr><th>Début</th><th>Tâche</th><th>Raison</th><th>Durée</th><th>Résultat</th></tr>
+  {% for e in overview.entries %}
+  <tr class="{{ '' if e.ok else 'table-danger' }}">
+    <td>{{ when(e.started) }}</td><td>{{ label(e.kind) }}</td><td>{{ e.reason }}</td>
+    <td>{{ '%.0f' % e.seconds }} s</td><td>{{ e.message }}</td>
+  </tr>
+  {% endfor %}
+</table>
+</div>
+{% endif %}
+
+<div class="mt-3">
+  <a href="{{ url_for('admin.activity') }}" class="btn btn-secondary">Journal d’activité</a>
+</div>
+{% endblock %}

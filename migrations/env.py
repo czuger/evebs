@@ -9,9 +9,9 @@ from alembic import context
 from sqlalchemy import engine_from_config, pool
 from sqlalchemy.schema import SchemaItem
 
-import evebs.models  # noqa: F401
-from config import Config
-from evebs.extensions import db
+import evebs.core.models  # noqa: F401
+from evebs.core.config import Config
+from evebs.core.db import db
 
 alembic_config = context.config
 
@@ -66,6 +66,7 @@ def run_migrations_online() -> None:
         alembic_config.get_section(alembic_config.config_ini_section, {}),
         prefix='sqlalchemy.',
         poolclass=pool.NullPool,
+        connect_args=Config.DATABASE_CONNECT_ARGS,
     )
     with connectable.connect() as connection:
         context.configure(

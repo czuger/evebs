@@ -1,6 +1,6 @@
 import os
 import sys
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -15,29 +15,28 @@ from collections.abc import Iterator
 from flask import Flask
 from flask.testing import FlaskClient
 from flask_sqlalchemy import SQLAlchemy
+from redis import Redis
 from sqlalchemy import text
 
-from evebs import create_app
-from evebs.extensions import db as _db
-from evebs.models import User
+from evebs.core.config import TEST_REDIS_DB, Config
+from evebs.core.db import db as _db
+from evebs.core.models import User
+from evebs.core.redis_client import connect
+from evebs.web.app import create_app
 
 
 def truncate_all_tables(db: SQLAlchemy) -> None:
-    """Truncate every real table. TRUNCATE … CASCADE on PostgreSQL, DELETE on SQLite."""
+    """Truncate every real table and refresh the materialized views."""
     tables = [t for t in db.metadata.sorted_tables if not t.info.get('is_view')]
     if not tables:
         return
-    if db.engine.dialect.name == 'postgresql':
-        names = ', '.join(f'"{t.name}"' for t in tables)
-        db.session.execute(text(f'TRUNCATE {names} RESTART IDENTITY CASCADE'))
-        # Materialized views (excluded from the TRUNCATE as views) — refresh them so a
-        # prior test's data doesn't leak.
-        db.session.execute(text('REFRESH MATERIALIZED VIEW jita_min_prices'))
-        db.session.execute(text('REFRESH MATERIALIZED VIEW jita_price_forecast_linear_regression'))
-        db.session.execute(text('REFRESH MATERIALIZED VIEW jita_volume_forecast_linear_regression'))
-    else:
-        for table in reversed(tables):
-            db.session.execute(table.delete())
+    names = ', '.join(f'"{t.name}"' for t in tables)
+    db.session.execute(text(f'TRUNCATE {names} RESTART IDENTITY CASCADE'))
+    # Materialized views (excluded from the TRUNCATE as views) — refresh them so a
+    # prior test's data doesn't leak.
+    db.session.execute(text('REFRESH MATERIALIZED VIEW jita_min_prices'))
+    db.session.execute(text('REFRESH MATERIALIZED VIEW jita_price_forecast_linear_regression'))
+    db.session.execute(text('REFRESH MATERIALIZED VIEW jita_volume_forecast_linear_regression'))
     db.session.commit()
 
 
@@ -56,6 +55,16 @@ def _truncate(app: Flask) -> Iterator[None]:
     with app.app_context():
         truncate_all_tables(_db)
     yield
+
+
+@pytest.fixture(autouse=True)
+def redis() -> Iterator[Redis]:
+    """Give each test an empty Redis database (always the dedicated test db)."""
+    assert Config.REDIS_URL.endswith(f'/{TEST_REDIS_DB}'), Config.REDIS_URL
+    client = connect()
+    client.flushdb()
+    yield client
+    client.close()
 
 
 @pytest.fixture
@@ -81,7 +90,7 @@ def user(db: SQLAlchemy) -> User:
         provider='eve_online_sso',
         token='tok_test',
         renew_token='refresh_test',
-        expires_on=datetime.utcnow() + timedelta(hours=1),
+        expires_on=datetime.now(UTC).replace(tzinfo=None) + timedelta(hours=1),
         initialization_finalized=True,
     )
     db.session.add(u)
@@ -99,7 +108,7 @@ def admin_user(db: SQLAlchemy) -> User:
         provider='eve_online_sso',
         token='tok_admin',
         renew_token='refresh_admin',
-        expires_on=datetime.utcnow() + timedelta(hours=1),
+        expires_on=datetime.now(UTC).replace(tzinfo=None) + timedelta(hours=1),
         admin=True,
         initialization_finalized=True,
     )

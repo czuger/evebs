@@ -11,7 +11,7 @@ from flask import Flask
 from flask_sqlalchemy import SQLAlchemy
 from playwright.sync_api import Page
 
-from evebs.models import EveItem, MarketGroup, User
+from evebs.core.models import EveItem, MarketGroup, User
 from tests.factories import make_item, make_market_group
 
 

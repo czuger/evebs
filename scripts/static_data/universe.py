@@ -3,7 +3,7 @@
 
 from flask_sqlalchemy import SQLAlchemy
 
-from evebs.models import (
+from evebs.core.models import (
     UniverseConstellation,
     UniverseRegion,
     UniverseStation,

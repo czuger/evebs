@@ -1,0 +1,10 @@
+{# Spinner and status of an open daemon request; static/js/request_status.js polls it. #}
+{% macro request_status(view) %}
+{% if view and view.open %}
+<span class="d-inline-flex align-items-center gap-1 text-muted small"
+      data-request-status-url="{{ url_for('daemon_requests.status', request_id=view.id) }}">
+  <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+  <span data-request-status-label>{{ view.status_label }}{% if view.progress %} · {{ view.progress }}{% endif %}</span>
+</span>
+{% endif %}
+{% endmacro %}

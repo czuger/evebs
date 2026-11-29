@@ -1,53 +1,42 @@
 name: app-eve
 
+# Two long-running processes built from the same image. They share PostgreSQL and
+# Redis (both external) and talk only through Redis: the web queues requests, the
+# daemon carries them out and runs the market schedule (no cron needed).
+x-app-eve: &app-eve
+  build:
+    context: ..
+    dockerfile: docker/Dockerfile
+  volumes:
+    - /home/ced/python/evebs:/app
+  environment:
+    - FLASK_ENV=production
+    - PYTHONUNBUFFERED=1
+  restart: unless-stopped
+  init: true
+  networks:
+    - app-eve
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "5"
+
 services:
   app-eve:
-    build:
-      context: ..
-      dockerfile: docker/Dockerfile
+    <<: *app-eve
     container_name: app-eve
-    volumes:
-      - /home/ced/python/evebs:/app
-    environment:
-      - FLASK_ENV=production
-      - PYTHONUNBUFFERED=1
-    restart: unless-stopped
-    networks:
-      - app-eve
+    stop_grace_period: 30s
 
-  # One-shot market-data refresh. Not a daemon: it runs one pass and exits. Fired by cron
-  # via `docker start app-eve-public-orders`; a Redis lock skips overlaps.
-  app-eve-public-orders:
-    build:
-      context: ..
-      dockerfile: docker/Dockerfile
-    container_name: app-eve-public-orders
-    command: ["python", "process/refresh_market_data.py"]
-    volumes:
-      - /home/ced/python/evebs:/app
-    environment:
-      - FLASK_ENV=production
-      - PYTHONUNBUFFERED=1
-    restart: "no"
-    networks:
-      - app-eve
-
-  # One-shot Prophet market forecast. Runs one pass and exits. Fired by cron via
-  # `docker start app-eve-markets-forecast`. `-d` downloads fresh market histories first.
-  app-eve-markets-forecast:
-    build:
-      context: ..
-      dockerfile: docker/Dockerfile
-    container_name: app-eve-markets-forecast
-    command: ["python", "process/refresh_market_forecast.py", "-d"]
-    volumes:
-      - /home/ced/python/evebs:/app
-    environment:
-      - FLASK_ENV=production
-      - PYTHONUNBUFFERED=1
-    restart: "no"
-    networks:
-      - app-eve
+  # Background daemon: player syncs, market refresh every 15 min, nightly histories
+  # and forecasts, weekly Prophet parameters. One SIGTERM lets the current task finish
+  # (a Prophet slice can take minutes), hence the long grace period.
+  app-eve-daemon:
+    <<: *app-eve
+    container_name: app-eve-daemon
+    command: ["python", "-m", "evebs.daemon"]
+    stop_signal: SIGTERM
+    stop_grace_period: 10m
 
 networks:
   app-eve:

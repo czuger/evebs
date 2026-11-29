@@ -1,0 +1,6 @@
+{# Shown to signed-in characters while no daemon holds its Redis lock. #}
+{% if current_user.is_authenticated and not daemon_running() %}
+<div class="alert alert-warning py-2 small" role="status">
+  Le démon de tâches de fond ne tourne pas : les synchronisations demandées attendront son redémarrage.
+</div>
+{% endif %}

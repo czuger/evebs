@@ -37,7 +37,7 @@ args = parser.parse_args()
 if args.test:
     os.environ['EVEBS_TEST_DB'] = '1'
 
-from config import Config, _cfg, _test_mode
+from evebs.core.config import Config, _cfg, _test_mode
 
 db_cfg      = _cfg.get('database', {})
 host        = db_cfg.get('host')

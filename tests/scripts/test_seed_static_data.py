@@ -4,8 +4,8 @@ from unittest.mock import MagicMock, patch
 
 from flask_sqlalchemy import SQLAlchemy
 
-from esi.esi_client import JSONValue
-from evebs.models import (
+from evebs.core.esi.esi_client import JSONValue
+from evebs.core.models import (
     Blueprint,
     EveItem,
     MarketGroup,
@@ -132,7 +132,7 @@ def test_creates_stations(db: SQLAlchemy) -> None:
 
     data = [{'_key': 60003760, 'solarSystemID': 30000142}]
     with _patch_jsonl(data):
-        seed_stations(db, UniverseStation, __import__('evebs.models', fromlist=['UniverseSystem']).UniverseSystem)
+        seed_stations(db, UniverseStation, __import__('evebs.core.models', fromlist=['UniverseSystem']).UniverseSystem)
 
     st = db.session.get(UniverseStation, 60003760)
     assert st is not None

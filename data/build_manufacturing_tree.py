@@ -163,7 +163,7 @@ def _compute_level_and_chain(
 def build_manufacturing_tree() -> None:
     """Build the combined manufacturing + reaction tree and write to OUTPUT_FILE.
 
-    Output is consumed by process/update_eve_item_costs.py (manufacturing entries)
+    Output is consumed by evebs/core/market/update_blueprints.py (manufacturing entries)
     and serves as reference data for reaction cost analysis (reaction entries).
     """
     print(f'Reading type names from {TYPES_FILE}...')

@@ -4,7 +4,7 @@ import json
 import os
 from collections.abc import Iterator
 
-from esi.esi_client import JSONValue
+from evebs.core.esi.esi_client import JSONValue
 
 DATA_DIR = os.path.join(
     os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),

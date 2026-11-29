@@ -1,11 +1,12 @@
 {
   "database": {
-    "host": "",
+    "host": "localhost",
     "port": 5432,
     "name": "evebs",
     "user": "evebs",
     "password": "evebs"
   },
+  "redis_url": "redis://localhost:6379/0",
   "esi": {
     "client_id": "your_dev_client_id",
     "secret_key": "your_dev_secret_key"

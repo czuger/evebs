@@ -4,7 +4,7 @@
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import text
 
-from evebs.models import EveItem, MarketGroup
+from evebs.core.models import EveItem, MarketGroup
 from scripts.static_data import source
 from scripts.static_data.progress import COMMIT_EVERY, _fmt, _step
 

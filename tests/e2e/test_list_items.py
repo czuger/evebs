@@ -1,7 +1,7 @@
 from flask_sqlalchemy import SQLAlchemy
 from playwright.sync_api import Page
 
-from evebs.models import EveItem, MarketGroup, User, eve_items_users
+from evebs.core.models import EveItem, MarketGroup, User, eve_items_users
 
 
 def test_list_items_shows_root_groups(page: Page, live_server_url: str, root_group: MarketGroup) -> None:

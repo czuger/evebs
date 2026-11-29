@@ -6,8 +6,8 @@ import sys
 
 from flask_sqlalchemy import SQLAlchemy
 
-from esi.esi_client import JSONValue
-from evebs.models import Blueprint, EveItem, MarketGroup
+from evebs.core.esi.esi_client import JSONValue
+from evebs.core.models import Blueprint, EveItem, MarketGroup
 from scripts.static_data import source
 from scripts.static_data.progress import (
     COMMIT_EVERY,

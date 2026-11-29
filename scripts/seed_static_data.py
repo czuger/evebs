@@ -14,9 +14,8 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from evebs import create_db_app
-from evebs.extensions import db
-from evebs.models import (
+from evebs.core.db import create_db_app, db
+from evebs.core.models import (
     Blueprint,
     EveItem,
     MarketGroup,

@@ -1,7 +1,7 @@
 """Tests for the eve_items prune in scripts/seed_static_data.py (_prune_to_keep)."""
 from flask_sqlalchemy import SQLAlchemy
 
-from evebs.models import (
+from evebs.core.models import (
     EveItem,
     MarketGroup,
     ProductionList,
@@ -11,7 +11,7 @@ from evebs.models import (
     UserAsset,
     UserSaleOrder,
 )
-from evebs.models.tables.associations import eve_items_users
+from evebs.core.models.tables.associations import eve_items_users
 from scripts.seed_static_data import _prune_empty_market_groups, _prune_to_keep
 from tests.factories import (
     make_item,
